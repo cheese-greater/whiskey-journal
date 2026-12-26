@@ -33,11 +33,11 @@ Open http://localhost:5173 and create the first account with the setup code in `
     npx wrangler kv namespace create PHOTOS
     ```
 
-    Put the two printed ids in `wrangler.jsonc`, replacing the zeros. Decline if Wrangler offers to edit the file for you, because the bindings are already there.
+    Put the two printed ids in `wrangler.jsonc`, replacing the ones there, and change the address in `routes` to one on a domain in your Cloudflare account. Decline if Wrangler offers to edit the file for you, because the bindings are already there.
 
 3. Deploy: `npm run deploy`
 4. Set a long, random setup code: `npx wrangler secret put SETUP_CODE`
-5. Open the printed `workers.dev` address, create your admin account, then go to **Admin** to invite friends.
+5. Open your site's address, create your admin account, then go to **Admin** to invite friends.
 
 ## Deploy from GitHub
 

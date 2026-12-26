@@ -8,22 +8,33 @@
 		"not_found_handling": "single-page-application",
 		"run_worker_first": ["/api/*"]
 	},
-	// Replace both ids with the ones printed by the create commands in README.md.
+	// To host your own copy, replace both ids (README.md shows how to create them) and the address in "routes".
 	"d1_databases": [
 		{
 			"binding": "DB",
 			"database_name": "whiskey-journal",
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "ffc71a99-a44e-4688-a4b8-f9ef544aeb08",
 			"migrations_dir": "migrations"
 		}
 	],
-	"kv_namespaces": [{ "binding": "PHOTOS", "id": "00000000000000000000000000000000" }],
+	"kv_namespaces": [
+		{
+			"binding": "PHOTOS",
+			"id": "52c3b5a9a175425db14a02635adbd717"
+		}
+	],
 	// Refreshes the whiskey catalog once a day.
-	"triggers": { "crons": ["17 9 * * *"] },
+	"triggers": {
+		"crons": ["17 9 * * *"]
+	},
 	"vars": {
 		// "true": anyone with the link sees the home page, with the top of each list. "false": members only.
 		// Full lists always need a sign-in.
 		"PUBLIC_VIEWING": "true"
 	},
-	"observability": { "enabled": true }
+	"workers_dev": false,
+	"routes": [{ "pattern": "whiskey.eager.party", "custom_domain": true }],
+	"observability": {
+		"enabled": true
+	}
 }

@@ -10,14 +10,14 @@ import {
 	Field,
 	hasChanges,
 	NoteField,
-	PhotoLine,
 	Picker,
 	readDetails,
 	TypeField
 } from '../components/Fields';
 import { MergeTool } from '../components/Merge';
+import { PhotoField } from '../components/PhotoField';
 import { arrangeEntries, SORTS } from '../listView';
-import { preparePhoto } from '../photo';
+import { type PhotoDraft, preparePhoto } from '../photo';
 import { useSession } from '../session';
 
 // The bottle as this person last proposed it, so reopening the form does not lose an edit that is still waiting.
@@ -29,6 +29,14 @@ async function saveDetails(entry: Entry, form: FormData) {
 	const details = readDetails(form);
 	if (!hasChanges(details, withPendingEdit(entry))) return;
 	await request('PATCH', `/whiskeys/${entry.whiskey.id}`, details);
+}
+
+async function savePhoto(entry: Entry, photo: PhotoDraft | null) {
+	if (photo) await request('PUT', `/whiskeys/${entry.whiskey.id}/photo`, await preparePhoto(photo));
+}
+
+async function removePhoto(entry: Entry) {
+	await request('DELETE', `/whiskeys/${entry.whiskey.id}/photo`);
 }
 
 function ApprovalHint({ entry }: { entry: Entry }) {
@@ -45,21 +53,28 @@ function ApprovalHint({ entry }: { entry: Entry }) {
 	);
 }
 
-// For fixing a bottle on someone else's list, where rank, note, and photo are not yours to change.
+// For fixing a bottle on someone else's list, where rank and note are not yours to change.
 function DetailsEditor({ entry, onDone, onMerge }: { entry: Entry; onDone: () => void; onMerge?: () => void }) {
 	const { user } = useSession();
 	const { error, isBusy, run } = useAction();
+	const [photo, setPhoto] = useState<PhotoDraft | null>(null);
 	const proposed = withPendingEdit(entry);
 	const save = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		const form = new FormData(event.currentTarget);
 		run(async () => {
 			await saveDetails(entry, form);
+			await savePhoto(entry, photo);
 			onDone();
 		});
 	};
+	const withdrawPhoto = () =>
+		run(async () => {
+			await removePhoto(entry);
+			onDone();
+		});
 	return (
-		<form className='editor' onSubmit={save}>
+		<form autoComplete='off' className='editor' data-form-type='other' onSubmit={save}>
 			<div className='editor-details'>
 				<div className='type-only'>
 					<TypeField defaultValue={proposed.type} />
@@ -67,6 +82,13 @@ function DetailsEditor({ entry, onDone, onMerge }: { entry: Entry; onDone: () =>
 				<DetailFields whiskey={proposed} withType={false} />
 			</div>
 			<ApprovalHint entry={entry} />
+			<PhotoField
+				currentUrl={entry.whiskey.imageUrl}
+				onChange={setPhoto}
+				onRemovePending={withdrawPhoto}
+				pendingUrl={entry.pendingPhotoUrl}
+				photo={photo}
+			/>
 			{error && <p role='alert'>{error}</p>}
 			<div className='actions'>
 				<button className='button' disabled={isBusy} type='submit'>
@@ -95,7 +117,7 @@ interface EditorProps {
 
 function EntryEditor({ entry, entryIds, onDone, onMerge, rank }: EditorProps) {
 	const { error, isBusy, run } = useAction();
-	const [photo, setPhoto] = useState<File | null>(null);
+	const [photo, setPhoto] = useState<PhotoDraft | null>(null);
 	const { whiskey } = entry;
 	const proposed = withPendingEdit(entry);
 	const save = (event: FormEvent<HTMLFormElement>) => {
@@ -104,7 +126,7 @@ function EntryEditor({ entry, entryIds, onDone, onMerge, rank }: EditorProps) {
 		run(async () => {
 			await saveDetails(entry, form);
 			await request('PATCH', `/entries/${entry.id}`, { note: form.get('note') });
-			if (photo) await request('PUT', `/entries/${entry.id}/photo`, await preparePhoto(photo));
+			await savePhoto(entry, photo);
 			const newRank = Number(form.get('rank'));
 			if (newRank !== rank) {
 				const reordered = entryIds.filter((id) => id !== entry.id);
@@ -114,9 +136,9 @@ function EntryEditor({ entry, entryIds, onDone, onMerge, rank }: EditorProps) {
 			onDone();
 		});
 	};
-	const removePhoto = () =>
+	const withdrawPhoto = () =>
 		run(async () => {
-			await request('DELETE', `/entries/${entry.id}/photo`);
+			await removePhoto(entry);
 			onDone();
 		});
 	const removeEntry = () => {
@@ -133,7 +155,7 @@ function EntryEditor({ entry, entryIds, onDone, onMerge, rank }: EditorProps) {
 	};
 
 	return (
-		<form className='editor' onSubmit={save}>
+		<form autoComplete='off' className='editor' data-form-type='other' onSubmit={save}>
 			<div className='editor-top'>
 				<Field
 					defaultValue={rank}
@@ -151,7 +173,13 @@ function EntryEditor({ entry, entryIds, onDone, onMerge, rank }: EditorProps) {
 			</div>
 			<ApprovalHint entry={entry} />
 			<NoteField defaultValue={entry.note} />
-			<PhotoLine hasPhoto={!!whiskey.imageUrl} onChange={setPhoto} pendingPhotoUrl={entry.pendingPhotoUrl} />
+			<PhotoField
+				currentUrl={whiskey.imageUrl}
+				onChange={setPhoto}
+				onRemovePending={withdrawPhoto}
+				pendingUrl={entry.pendingPhotoUrl}
+				photo={photo}
+			/>
 			{error && <p role='alert'>{error}</p>}
 			<div className='actions'>
 				<button className='button' disabled={isBusy} type='submit'>
@@ -160,11 +188,6 @@ function EntryEditor({ entry, entryIds, onDone, onMerge, rank }: EditorProps) {
 				<button className='quiet' disabled={isBusy} onClick={onDone} type='button'>
 					Cancel
 				</button>
-				{entry.pendingPhotoUrl && (
-					<button className='quiet' disabled={isBusy} onClick={removePhoto} type='button'>
-						Remove my photo
-					</button>
-				)}
 				{onMerge && (
 					<button className='quiet' disabled={isBusy} onClick={onMerge} type='button'>
 						Merge into another bottle

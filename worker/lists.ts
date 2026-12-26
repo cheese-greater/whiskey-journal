@@ -1,5 +1,12 @@
 import { Hono } from 'hono';
-import { type Entry, type MemberShelf, type Whiskey, type WhiskeyType } from '../shared/types';
+import {
+	type Entry,
+	type KnownName,
+	type KnownNames,
+	type MemberShelf,
+	type Whiskey,
+	type WhiskeyType
+} from '../shared/types';
 import { randomToken } from './auth';
 import { toSearchText } from './catalog';
 import { detailValues, findDetails, isDuplicate, readDetails, submitEdit } from './edits';
@@ -37,7 +44,7 @@ interface EntryRow extends WhiskeyRow {
 	changes?: string | null;
 	id: number;
 	note: string;
-	photo_key: string | null;
+	pending_photo_key?: string | null;
 	position: number;
 	user_id: number;
 }
@@ -45,9 +52,9 @@ interface EntryRow extends WhiskeyRow {
 export const WHISKEY_COLUMNS = `whiskeys.id AS whiskey_id, name, distillery, region, country, age, abv, batch,
 	external_image_url, type,
 	whiskeys.photo_key AS chosen_photo_key,
-	(SELECT photographed.photo_key FROM entries AS photographed WHERE photographed.whiskey_id = whiskeys.id
-		AND photographed.photo_key IS NOT NULL ORDER BY photographed.id LIMIT 1) AS shared_photo_key`;
-const ENTRY_COLUMNS = `entries.id, entries.user_id, entries.position, entries.note, entries.photo_key, ${WHISKEY_COLUMNS}`;
+	(SELECT shared.photo_key FROM photos AS shared WHERE shared.whiskey_id = whiskeys.id
+		ORDER BY shared.id LIMIT 1) AS shared_photo_key`;
+const ENTRY_COLUMNS = `entries.id, entries.user_id, entries.position, entries.note, ${WHISKEY_COLUMNS}`;
 
 export const photoUrl = (key: string | null) => key && `/api/photos/${key}`;
 
@@ -66,35 +73,44 @@ export function toWhiskey(row: WhiskeyRow): Whiskey {
 	};
 }
 
-function toEntry(row: EntryRow, viewerId?: number): Entry {
+function toEntry(row: EntryRow): Entry {
 	return {
 		id: row.id,
 		note: row.note,
 		pendingEdit: row.changes ? JSON.parse(row.changes) : null,
-		pendingPhotoUrl: row.user_id === viewerId ? photoUrl(row.photo_key) : null,
+		pendingPhotoUrl: photoUrl(row.pending_photo_key ?? null),
 		position: row.position,
 		whiskey: toWhiskey(row)
 	};
 }
 
-async function findOwnEntry(
-	context: AppContext
-): Promise<{ id: number; photo_key: string | null; whiskey_id: number }> {
+async function findOwnEntry(context: AppContext): Promise<{ id: number; user_id: number; whiskey_id: number }> {
 	const user = requireUser(context);
-	const row = await context.env.DB.prepare(
-		'SELECT id, photo_key, whiskey_id FROM entries WHERE id = ? AND user_id = ?'
-	)
+	const row = await context.env.DB.prepare('SELECT id, user_id, whiskey_id FROM entries WHERE id = ? AND user_id = ?')
 		.bind(readId(context), user.id)
-		.first<{ id: number; photo_key: string | null; whiskey_id: number }>();
+		.first<{ id: number; user_id: number; whiskey_id: number }>();
 	return row ?? fail(404, 'That bottle is not on your list.');
 }
 
 // Bottles added by members disappear once nobody lists them, so typos do not linger in search.
-export function deleteUnlistedWhiskeys(database: D1Database): D1PreparedStatement {
-	return database.prepare(
-		`DELETE FROM whiskeys WHERE external_id IS NULL
-		AND NOT EXISTS (SELECT 1 FROM entries WHERE entries.whiskey_id = whiskeys.id) RETURNING photo_key`
-	);
+// The first statement returns the photos that go with them, and has to run before the second.
+export function deleteUnlistedWhiskeys(database: D1Database): [D1PreparedStatement, D1PreparedStatement] {
+	const unlisted = `external_id IS NULL
+		AND NOT EXISTS (SELECT 1 FROM entries WHERE entries.whiskey_id = whiskeys.id)`;
+	return [
+		database.prepare(
+			`SELECT photo_key FROM whiskeys WHERE ${unlisted}
+			UNION SELECT photo_key FROM photos WHERE whiskey_id IN (SELECT id FROM whiskeys WHERE ${unlisted})`
+		),
+		database.prepare(`DELETE FROM whiskeys WHERE ${unlisted}`)
+	];
+}
+
+// Withdraws a member's waiting photo of a bottle.
+function deletePendingPhoto(database: D1Database, whiskeyId: number, userId: number): D1PreparedStatement {
+	return database
+		.prepare('DELETE FROM photos WHERE whiskey_id = ? AND user_id = ? RETURNING photo_key')
+		.bind(whiskeyId, userId);
 }
 
 // Skips any photo still in use, so a photo an admin has just chosen can never be deleted by a simultaneous change.
@@ -104,7 +120,7 @@ export async function deleteUnusedPhotos(environment: Env, keys: (string | null)
 	const { results } = await environment.DB.prepare(
 		`SELECT value AS photo_key FROM json_each(?)
 		WHERE NOT EXISTS (SELECT 1 FROM whiskeys WHERE whiskeys.photo_key = value)
-		AND NOT EXISTS (SELECT 1 FROM entries WHERE entries.photo_key = value)`
+		AND NOT EXISTS (SELECT 1 FROM photos WHERE photos.photo_key = value)`
 	)
 		.bind(JSON.stringify(candidates))
 		.all<{ photo_key: string }>();
@@ -157,15 +173,17 @@ export const listRoutes = new Hono<AppEnvironment>()
 			.first<{ display_name: string; id: number; username: string }>();
 		if (!member) fail(404, 'Nobody here goes by that name.');
 		const { results } = await context.env.DB.prepare(
-			`SELECT ${ENTRY_COLUMNS}, edits.changes FROM entries JOIN whiskeys ON whiskeys.id = entries.whiskey_id
-			LEFT JOIN edits ON edits.whiskey_id = whiskeys.id AND edits.user_id = ?
-			WHERE entries.user_id = ? ORDER BY entries.position, entries.id`
+			`SELECT ${ENTRY_COLUMNS}, edits.changes, photos.photo_key AS pending_photo_key
+			FROM entries JOIN whiskeys ON whiskeys.id = entries.whiskey_id
+			LEFT JOIN edits ON edits.whiskey_id = whiskeys.id AND edits.user_id = ?1
+			LEFT JOIN photos ON photos.whiskey_id = whiskeys.id AND photos.user_id = ?1
+			WHERE entries.user_id = ?2 ORDER BY entries.position, entries.id`
 		)
 			.bind(viewer.id, member.id)
 			.all<EntryRow>();
 		return context.json<MemberShelf>({
 			displayName: member.display_name,
-			entries: results.map((row) => toEntry(row, viewer.id)),
+			entries: results.map((row) => toEntry(row)),
 			entryCount: results.length,
 			username: member.username
 		});
@@ -193,6 +211,19 @@ export const listRoutes = new Hono<AppEnvironment>()
 		).first<{ rows: string }>();
 		return context.body(row?.rows ?? '[]', 200, { 'Content-Type': 'application/json' });
 	})
+	.get('/whiskeys/known-names', async (context) => {
+		requireUser(context);
+		const countNames = (column: 'distillery' | 'region') =>
+			context.env.DB.prepare(
+				`SELECT ${column} AS name, COUNT(*) AS bottleCount FROM whiskeys WHERE ${column} <> ''
+				GROUP BY ${column} ORDER BY bottleCount DESC, name`
+			);
+		const [distilleries, regions] = await context.env.DB.batch<KnownName>([
+			countNames('distillery'),
+			countNames('region')
+		]);
+		return context.json<KnownNames>({ distilleries: distilleries.results, regions: regions.results });
+	})
 	.get('/whiskeys/:id', async (context) => {
 		requireUser(context);
 		const row = await context.env.DB.prepare(`SELECT ${WHISKEY_COLUMNS} FROM whiskeys WHERE id = ?`)
@@ -213,6 +244,42 @@ export const listRoutes = new Hono<AppEnvironment>()
 			.run();
 		return context.json({ ok: true });
 	})
+	.put('/whiskeys/:id/photo', async (context) => {
+		const user = requireUser(context);
+		const whiskeyId = readId(context);
+		const database = context.env.DB;
+		if (!(await findDetails(database, whiskeyId))) fail(404, 'That whiskey is no longer available.');
+		const tooLarge = 'That photo is too large. The limit is 2 MB.';
+		if (Number(context.req.header('content-length') ?? 0) > MAX_PHOTO_BYTES) fail(413, tooLarge);
+		const photo = await context.req.arrayBuffer();
+		if (photo.byteLength > MAX_PHOTO_BYTES) fail(413, tooLarge);
+		const contentType = detectImageType(new Uint8Array(photo));
+		if (!contentType) fail(415, 'Photos must be JPEG, PNG, or WebP.');
+		const key = randomToken();
+		await context.env.PHOTOS.put(key, photo, { metadata: { contentType } });
+		const [replaced] = await database.batch<{ photo_key: string }>([
+			deletePendingPhoto(database, whiskeyId, user.id),
+			database
+				.prepare('INSERT INTO photos (whiskey_id, user_id, photo_key) VALUES (?, ?, ?)')
+				.bind(whiskeyId, user.id, key)
+		]);
+		await deleteUnusedPhotos(
+			context.env,
+			replaced.results.map((row) => row.photo_key)
+		);
+		return context.json({ ok: true });
+	})
+	.delete('/whiskeys/:id/photo', async (context) => {
+		const user = requireUser(context);
+		const { results } = await deletePendingPhoto(context.env.DB, readId(context), user.id).all<{
+			photo_key: string;
+		}>();
+		await deleteUnusedPhotos(
+			context.env,
+			results.map((row) => row.photo_key)
+		);
+		return context.json({ ok: true });
+	})
 	.post('/entries', async (context) => {
 		const user = requireUser(context);
 		const body = await readBody(context);
@@ -224,18 +291,18 @@ export const listRoutes = new Hono<AppEnvironment>()
 					`INSERT INTO entries (user_id, whiskey_id, position, note, created_at)
 					SELECT ?1, ${whiskeyIdSql},
 						(SELECT COALESCE(MAX(position), 0) + 1 FROM entries WHERE user_id = ?1), ?2, ?3
-					ON CONFLICT DO NOTHING RETURNING id`
+					ON CONFLICT DO NOTHING RETURNING id, whiskey_id AS whiskeyId`
 				)
 				.bind(user.id, note, Date.now(), ...values);
 
-		let created: { id: number } | null | undefined;
+		let created: { id: number; whiskeyId: number } | null | undefined;
 		const details = body.details === undefined ? null : readDetails(body.details);
 		if (body.whiskeyId === undefined) {
 			if (!details) fail(400, 'Choose a whiskey or describe a new one.');
 			if (await isDuplicate(database, details)) {
 				fail(409, 'That exact bottle is already here. Find it in search and add it from there.');
 			}
-			const results = await database.batch<{ id: number }>([
+			const results = await database.batch<{ id: number; whiskeyId: number }>([
 				database
 					.prepare(
 						`INSERT INTO whiskeys (name, distillery, region, country, age, abv, search_text, type, batch,
@@ -251,12 +318,12 @@ export const listRoutes = new Hono<AppEnvironment>()
 			const current = whiskeyId && (await findDetails(database, whiskeyId));
 			if (!whiskeyId || !current) fail(404, 'That whiskey is no longer available. Search again.');
 			if (!current.type && !details) fail(400, 'Choose a type for this whiskey.');
-			created = await insertEntry('?4', [whiskeyId]).first<{ id: number }>();
+			created = await insertEntry('?4', [whiskeyId]).first<{ id: number; whiskeyId: number }>();
 			// Details sent along with an existing bottle are an edit to it.
 			if (created && details) await submitEdit(database, user, whiskeyId, details);
 		}
 		if (!created) fail(409, 'That bottle is already on your list.');
-		return context.json({ id: created.id }, 201);
+		return context.json(created, 201);
 	})
 	.put('/entries/order', async (context) => {
 		const user = requireUser(context);
@@ -288,31 +355,15 @@ export const listRoutes = new Hono<AppEnvironment>()
 	})
 	.delete('/entries/:id', async (context) => {
 		const entry = await findOwnEntry(context);
-		const [, unlisted] = await context.env.DB.batch<{ photo_key: string | null }>([
+		const [pending, , unlisted] = await context.env.DB.batch<{ photo_key: string | null }>([
+			deletePendingPhoto(context.env.DB, entry.whiskey_id, entry.user_id),
 			context.env.DB.prepare('DELETE FROM entries WHERE id = ?').bind(entry.id),
-			deleteUnlistedWhiskeys(context.env.DB)
+			...deleteUnlistedWhiskeys(context.env.DB)
 		]);
-		await deleteUnusedPhotos(context.env, [entry.photo_key, ...unlisted.results.map((row) => row.photo_key)]);
-		return context.json({ ok: true });
-	})
-	.put('/entries/:id/photo', async (context) => {
-		const entry = await findOwnEntry(context);
-		const tooLarge = 'That photo is too large. The limit is 2 MB.';
-		if (Number(context.req.header('content-length') ?? 0) > MAX_PHOTO_BYTES) fail(413, tooLarge);
-		const photo = await context.req.arrayBuffer();
-		if (photo.byteLength > MAX_PHOTO_BYTES) fail(413, tooLarge);
-		const contentType = detectImageType(new Uint8Array(photo));
-		if (!contentType) fail(415, 'Photos must be JPEG, PNG, or WebP.');
-		const key = randomToken();
-		await context.env.PHOTOS.put(key, photo, { metadata: { contentType } });
-		await context.env.DB.prepare('UPDATE entries SET photo_key = ? WHERE id = ?').bind(key, entry.id).run();
-		await deleteUnusedPhotos(context.env, [entry.photo_key]);
-		return context.json({ ok: true });
-	})
-	.delete('/entries/:id/photo', async (context) => {
-		const entry = await findOwnEntry(context);
-		await context.env.DB.prepare('UPDATE entries SET photo_key = NULL WHERE id = ?').bind(entry.id).run();
-		await deleteUnusedPhotos(context.env, [entry.photo_key]);
+		await deleteUnusedPhotos(
+			context.env,
+			[...pending.results, ...unlisted.results].map((row) => row.photo_key)
+		);
 		return context.json({ ok: true });
 	})
 	.get('/photos/:key', async (context) => {

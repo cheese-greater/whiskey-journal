@@ -78,11 +78,9 @@ export const adminRoutes = new Hono<AppEnvironment>()
 		if (memberId === requireAdmin(context).id) fail(400, 'You cannot remove yourself.');
 		const database = context.env.DB;
 		const [photos, , unlisted] = await database.batch<{ photo_key: string | null }>([
-			database
-				.prepare('SELECT photo_key FROM entries WHERE user_id = ? AND photo_key IS NOT NULL')
-				.bind(memberId),
+			database.prepare('SELECT photo_key FROM photos WHERE user_id = ?').bind(memberId),
 			database.prepare('DELETE FROM users WHERE id = ?').bind(memberId),
-			deleteUnlistedWhiskeys(database)
+			...deleteUnlistedWhiskeys(database)
 		]);
 		await deleteUnusedPhotos(
 			context.env,
@@ -122,7 +120,7 @@ export const adminRoutes = new Hono<AppEnvironment>()
 		const [photos] = await database.batch<{ photo_key: string | null }>([
 			database
 				.prepare(
-					`SELECT photo_key FROM entries WHERE whiskey_id = ?1
+					`SELECT photo_key FROM photos WHERE whiskey_id = ?1
 					UNION SELECT photo_key FROM whiskeys WHERE id = ?1`
 				)
 				.bind(fromId),
@@ -130,7 +128,6 @@ export const adminRoutes = new Hono<AppEnvironment>()
 			database
 				.prepare(
 					`UPDATE entries SET position = min(entries.position, copy.position),
-						photo_key = COALESCE(entries.photo_key, copy.photo_key),
 						note = CASE WHEN copy.note IN ('', entries.note) THEN entries.note
 							WHEN entries.note = '' THEN copy.note ELSE entries.note || char(10) || copy.note END
 					FROM entries AS copy
@@ -144,6 +141,8 @@ export const adminRoutes = new Hono<AppEnvironment>()
 				)
 				.bind(fromId, intoId),
 			database.prepare('UPDATE entries SET whiskey_id = ?2 WHERE whiskey_id = ?1').bind(fromId, intoId),
+			// Someone who sent a photo of both keeps the one for the bottle that stays.
+			database.prepare('UPDATE OR IGNORE photos SET whiskey_id = ?2 WHERE whiskey_id = ?1').bind(fromId, intoId),
 			// The kept bottle takes over the copy's chosen photo and type only where it has none.
 			database
 				.prepare(
@@ -212,9 +211,9 @@ export const adminRoutes = new Hono<AppEnvironment>()
 	.get('/photos', async (context) => {
 		const { results } = await context.env.DB.prepare(
 			`SELECT whiskeys.id, name, distillery, external_image_url, whiskeys.photo_key AS chosen_photo_key,
-				entries.photo_key, display_name
-			FROM entries JOIN whiskeys ON whiskeys.id = entries.whiskey_id JOIN users ON users.id = entries.user_id
-			WHERE entries.photo_key IS NOT NULL ORDER BY name, whiskeys.id, entries.id`
+				photos.photo_key, display_name
+			FROM photos JOIN whiskeys ON whiskeys.id = photos.whiskey_id JOIN users ON users.id = photos.user_id
+			ORDER BY name, whiskeys.id, photos.id`
 		).all<{
 			chosen_photo_key: string | null;
 			display_name: string;
@@ -258,13 +257,13 @@ export const adminRoutes = new Hono<AppEnvironment>()
 			database
 				.prepare(
 					`UPDATE whiskeys SET photo_key = COALESCE(?1, photo_key) WHERE id = ?2 AND (?1 IS NULL
-						OR EXISTS (SELECT 1 FROM entries WHERE whiskey_id = ?2 AND entries.photo_key = ?1))
+						OR EXISTS (SELECT 1 FROM photos WHERE whiskey_id = ?2 AND photos.photo_key = ?1))
 					RETURNING photo_key`
 				)
 				.bind(chosenKey, whiskeyId),
 			database
 				.prepare(
-					`UPDATE entries SET photo_key = NULL WHERE whiskey_id = ?2
+					`DELETE FROM photos WHERE whiskey_id = ?2
 					AND photo_key IN (SELECT value FROM json_each(?3))
 					AND (?1 IS NULL OR EXISTS (SELECT 1 FROM whiskeys WHERE id = ?2 AND whiskeys.photo_key = ?1))`
 				)
@@ -274,7 +273,12 @@ export const adminRoutes = new Hono<AppEnvironment>()
 		await deleteUnusedPhotos(context.env, [...reviewedKeys, previous.results[0]?.photo_key ?? null]);
 		return context.json({ ok: true });
 	})
+	// The catalog is a starting point. Loading it again would undo corrections, so it only loads into an empty one.
 	.post('/catalog', async (context) => {
+		const loaded = await context.env.DB.prepare(
+			'SELECT 1 FROM whiskeys WHERE external_id IS NOT NULL LIMIT 1'
+		).first();
+		if (loaded) fail(409, 'The catalog is already loaded.');
 		const synced = await syncCatalog(context.env.DB).catch((error) => {
 			console.error('Catalog sync failed', error);
 			fail(502, 'DramLog could not be reached. Your lists are unaffected; try again later.');

@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { adminRoutes } from './admin';
 import { authRoutes, loadUser } from './auth';
-import { syncCatalog } from './catalog';
 import { type AppEnvironment, fail, requireUser } from './http';
 import { listRoutes } from './lists';
 
@@ -34,9 +33,4 @@ app.onError((error, context) => {
 	return context.json({ error: 'Something went wrong on our side. Try again.' }, 500);
 });
 
-export default {
-	fetch: app.fetch,
-	async scheduled(_controller, environment) {
-		await syncCatalog(environment.DB);
-	}
-} satisfies ExportedHandler<Env>;
+export default app satisfies ExportedHandler<Env>;

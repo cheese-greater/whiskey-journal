@@ -1,3 +1,4 @@
+import { findCountry } from '../shared/countries';
 import { type CurrentUser, WHISKEY_TYPES, type WhiskeyDetails, type WhiskeyType } from '../shared/types';
 import { toSearchText } from './catalog';
 import { fail, readNumber, readText } from './http';
@@ -6,13 +7,18 @@ function readType(value: unknown): WhiskeyType {
 	return WHISKEY_TYPES.find((type) => type === value) ?? fail(400, 'Choose a type from the list.');
 }
 
+function readCountry(value: unknown): string {
+	const country = readText(value, 'Country', 60, false);
+	return country && (findCountry(country) ?? fail(400, 'Choose a country from the list.'));
+}
+
 export function readDetails(value: unknown): WhiskeyDetails {
 	const details = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
 	return {
 		abv: readNumber(details.abv, 'ABV', 0, 100),
 		age: readNumber(details.age, 'Age', 0, 100),
 		batch: readText(details.batch, 'Batch', 40, false),
-		country: readText(details.country, 'Country', 60, false),
+		country: readCountry(details.country),
 		distillery: readText(details.distillery, 'Distillery', 100),
 		name: readText(details.name, 'Name', 120),
 		region: readText(details.region, 'Region', 60, false),

@@ -4,17 +4,10 @@ import { Link, useNavigate } from 'react-router';
 import type { Whiskey } from '../../shared/types';
 import { errorMessage, request, useAction, useLoad, useTitle } from '../api';
 import { Bottle, describeWhiskey, WhiskeyName } from '../components/Bottle';
-import {
-	ADMIN_CHANGES_NOTE,
-	DetailFields,
-	Field,
-	hasChanges,
-	NoteField,
-	PhotoField,
-	readDetails
-} from '../components/Fields';
+import { ADMIN_CHANGES_NOTE, DetailFields, Field, hasChanges, NoteField, readDetails } from '../components/Fields';
 import { loadWhiskey, MatchList, useSimilarFinder } from '../components/Merge';
-import { preparePhoto } from '../photo';
+import { PhotoField } from '../components/PhotoField';
+import { type PhotoDraft, preparePhoto } from '../photo';
 import { useSession } from '../session';
 
 // Catches most typos before they become a second copy of a bottle that is already here.
@@ -51,7 +44,7 @@ function AddForm({ initialName, onBack, onChoose, whiskey }: AddFormProps) {
 	const { user } = useSession();
 	const navigate = useNavigate();
 	const { error, isBusy, run } = useAction();
-	const [photo, setPhoto] = useState<File | null>(null);
+	const [photo, setPhoto] = useState<PhotoDraft | null>(null);
 	const [photoError, setPhotoError] = useState('');
 	const [isNewBatch, setIsNewBatch] = useState(false);
 	const [name, setName] = useState(initialName);
@@ -70,9 +63,9 @@ function AddForm({ initialName, onBack, onChoose, whiskey }: AddFormProps) {
 			if (isNewBatch && isSameRelease) {
 				throw new Error('Change the batch, age, or ABV so people can tell the two apart.');
 			}
-			// Prepare the photo first so an unreadable file is caught before the bottle is added.
+			// Prepare the photo first so a problem with it is caught before the bottle is added.
 			const preparedPhoto = photo && (await preparePhoto(photo));
-			const entry = await request<{ id: number }>('POST', '/entries', {
+			const entry = await request<{ whiskeyId: number }>('POST', '/entries', {
 				note: form.get('note'),
 				...(whiskey && !isNewBatch
 					? { details: hasChanges(details, whiskey) ? details : undefined, whiskeyId: whiskey.id }
@@ -80,7 +73,7 @@ function AddForm({ initialName, onBack, onChoose, whiskey }: AddFormProps) {
 			});
 			if (preparedPhoto) {
 				try {
-					await request('PUT', `/entries/${entry.id}/photo`, preparedPhoto);
+					await request('PUT', `/whiskeys/${entry.whiskeyId}/photo`, preparedPhoto);
 				} catch (caught) {
 					setPhotoError(errorMessage(caught));
 					return;
@@ -101,7 +94,7 @@ function AddForm({ initialName, onBack, onChoose, whiskey }: AddFormProps) {
 		);
 	}
 	return (
-		<form onSubmit={save}>
+		<form autoComplete='off' data-form-type='other' onSubmit={save}>
 			{whiskey && (
 				<div className='chosen'>
 					<Bottle whiskey={whiskey} />
@@ -147,7 +140,11 @@ function AddForm({ initialName, onBack, onChoose, whiskey }: AddFormProps) {
 			<DetailFields initialName={initialName} onNameChange={setName} whiskey={whiskey}>
 				{!whiskey && <DidYouMean name={name} onChoose={onChoose} />}
 			</DetailFields>
-			<PhotoField hasPhoto={!isNewBatch && !!whiskey?.imageUrl} onChange={setPhoto} />
+			<PhotoField
+				currentUrl={isNewBatch ? null : (whiskey?.imageUrl ?? null)}
+				onChange={setPhoto}
+				photo={photo}
+			/>
 			<NoteField />
 			{error && <p role='alert'>{error}</p>}
 			<div className='actions'>
@@ -191,7 +188,6 @@ export function AddPage() {
 		<main className='narrow'>
 			<h1>Find a bottle</h1>
 			<Field
-				autoComplete='off'
 				autoFocus
 				hint='Searches the catalog and every bottle your friends have added.'
 				label='Whiskey or distillery'

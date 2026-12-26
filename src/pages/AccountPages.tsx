@@ -33,7 +33,7 @@ function AccountForm({ children, onSubmit, submitLabel }: AccountFormProps) {
 	);
 }
 
-function NewPasswordField({ label = 'Password' }: { label?: string }) {
+function NewPasswordField({ label }: { label: string }) {
 	return (
 		<Field
 			autoComplete='new-password'
@@ -47,29 +47,57 @@ function NewPasswordField({ label = 'Password' }: { label?: string }) {
 	);
 }
 
-function NewAccountFields({ defaultName }: { defaultName?: string }) {
+function DisplayNameField({ defaultValue }: { defaultValue?: string }) {
+	return (
+		<Field
+			defaultValue={defaultValue}
+			hint='The title of your list, such as "Sam" or "Bourbon Sam". You can change it anytime.'
+			label='Display name'
+			maxLength={40}
+			name='shelfTitle'
+			required
+		/>
+	);
+}
+
+// Tells password managers which account a new password belongs to.
+function AccountHint({ username }: { username: string }) {
+	return (
+		<input
+			aria-hidden
+			autoComplete='username'
+			className='visually-hidden'
+			name='username'
+			readOnly
+			tabIndex={-1}
+			type='text'
+			value={username}
+		/>
+	);
+}
+
+function NewAccountFields() {
 	return (
 		<>
-			<Field
-				autoComplete='name'
-				defaultValue={defaultName}
-				label='Name on your shelf'
-				maxLength={40}
-				name='displayName'
-				required
-			/>
-			<Field
-				autoCapitalize='none'
-				autoComplete='username'
-				hint='3 to 24 letters, numbers, dashes, or underscores. You cannot change this later.'
-				label='Username'
-				maxLength={24}
-				minLength={3}
-				name='username'
-				pattern='[A-Za-z0-9_\-]+'
-				required
-			/>
-			<NewPasswordField />
+			<fieldset className='account-part'>
+				<legend>What friends see</legend>
+				<DisplayNameField />
+			</fieldset>
+			<fieldset className='account-part'>
+				<legend>How you sign in</legend>
+				<Field
+					autoCapitalize='none'
+					autoComplete='username'
+					hint="You type this to sign in. It is also in your list's web address, and you cannot change it later. Use 3 to 24 letters, numbers, dashes, or underscores."
+					label='Login username'
+					maxLength={24}
+					minLength={3}
+					name='username'
+					pattern='[A-Za-z0-9_\-]+'
+					required
+				/>
+				<NewPasswordField label='Login password' />
+			</fieldset>
 		</>
 	);
 }
@@ -77,7 +105,7 @@ function NewAccountFields({ defaultName }: { defaultName?: string }) {
 async function newAccount(form: FormData) {
 	const username = String(form.get('username')).trim();
 	return {
-		displayName: form.get('displayName'),
+		displayName: form.get('shelfTitle'),
 		passwordKey: await derivePasswordKey(username, String(form.get('password'))),
 		username
 	};
@@ -110,7 +138,7 @@ export function SignInPage() {
 			<h1>Sign in</h1>
 			{destination.startsWith('/list/') && <p>Full lists are for members. Sign in to see this one.</p>}
 			<AccountForm onSubmit={signIn} submitLabel='Sign in'>
-				<Field autoCapitalize='none' autoComplete='username' label='Username' name='username' required />
+				<Field autoCapitalize='none' autoComplete='username' label='Login username' name='username' required />
 				<Field autoComplete='current-password' label='Password' name='password' required type='password' />
 			</AccountForm>
 			<p className='hint'>Accounts are by invite. If you forgot your password, ask an admin for a reset link.</p>
@@ -133,12 +161,10 @@ export function SetupPage() {
 			<p>Create the first account. It can invite everyone else.</p>
 			<AccountForm onSubmit={setUp} submitLabel='Create admin account'>
 				<Field
-					autoComplete='off'
 					hint='The SETUP_CODE secret you set on Cloudflare.'
 					label='Setup code'
 					name='setupCode'
 					required
-					type='password'
 				/>
 				<NewAccountFields />
 			</AccountForm>
@@ -167,11 +193,18 @@ export function JoinPage() {
 			<h1>{isReset ? 'Choose a new password' : 'Claim your shelf'}</h1>
 			<p>
 				{isReset
-					? `This is for ${invite.displayName}, username ${invite.username}.`
+					? `This is for ${invite.displayName}, who signs in as ${invite.username}.`
 					: 'Set up your account, then start ranking your favorites.'}
 			</p>
 			<AccountForm onSubmit={join} submitLabel={isReset ? 'Save password' : 'Create my account'}>
-				{isReset ? <NewPasswordField label='New password' /> : <NewAccountFields />}
+				{invite.username ? (
+					<>
+						<AccountHint username={invite.username} />
+						<NewPasswordField label='New password' />
+					</>
+				) : (
+					<NewAccountFields />
+				)}
 			</AccountForm>
 		</main>
 	);
@@ -187,7 +220,7 @@ export function SettingsPage() {
 		navigate(`/list/${user.username}`);
 	};
 	const saveName = async (form: FormData) => {
-		await request('PATCH', '/account', { displayName: form.get('displayName') });
+		await request('PATCH', '/account', { displayName: form.get('shelfTitle') });
 		await showOwnList();
 	};
 	const savePassword = async (form: FormData) => {
@@ -201,19 +234,17 @@ export function SettingsPage() {
 	return (
 		<main className='narrow'>
 			<h1>Account</h1>
-			<p>Signed in as {user.username}.</p>
-			<AccountForm onSubmit={saveName} submitLabel='Save name'>
-				<Field
-					defaultValue={user.displayName}
-					label='Name on your shelf'
-					maxLength={40}
-					name='displayName'
-					required
-				/>
+			<h2>What friends see</h2>
+			<AccountForm onSubmit={saveName} submitLabel='Save display name'>
+				<DisplayNameField defaultValue={user.displayName} />
 			</AccountForm>
-			<h2>Change password</h2>
-			<p>This signs you out on your other devices.</p>
+			<h2>How you sign in</h2>
+			<p>
+				Your login username is <strong>{user.username}</strong>. Changing your password signs you out on your
+				other devices.
+			</p>
 			<AccountForm onSubmit={savePassword} submitLabel='Change password'>
+				<AccountHint username={user.username} />
 				<Field
 					autoComplete='current-password'
 					label='Current password'

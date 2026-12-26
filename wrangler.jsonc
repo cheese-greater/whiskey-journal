@@ -23,9 +23,9 @@
 			"id": "52c3b5a9a175425db14a02635adbd717"
 		}
 	],
-	// Refreshes the whiskey catalog once a day.
+	// Nothing runs on a schedule. The empty list also removes any schedule from an earlier deploy.
 	"triggers": {
-		"crons": ["17 9 * * *"]
+		"crons": []
 	},
 	"vars": {
 		// "true": anyone with the link sees the home page, with the top of each list. "false": members only.

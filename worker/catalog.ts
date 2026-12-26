@@ -1,3 +1,4 @@
+import { findCountry } from '../shared/countries';
 import type { WhiskeyType } from '../shared/types';
 
 const CATALOG_URL = 'https://nzopuawtbskeanljyonb.supabase.co/functions/v1/public-api/whiskies';
@@ -48,19 +49,24 @@ export function inferType(name: string, country: string | null): WhiskeyType | n
 	return isBourbon ? 'Bourbon' : 'Rye';
 }
 
+// A catalog bottle can name two countries, such as "Scotland/Iceland". The first one is kept.
+export function readCatalogCountry(value: string | null): string | null {
+	return value && findCountry(value.split('/')[0]);
+}
+
 function safeImageUrl(value: string | null): string | null {
 	const url = value ? URL.parse(value) : null;
 	return url?.protocol === 'https:' && url.hostname === IMAGE_HOST ? url.href : null;
 }
 
 export async function syncCatalog(database: D1Database): Promise<number> {
-	// DramLog pages can repeat one bottle and skip another where sort order ties. Varying the page size moves those
-	// boundaries, so bottles missed by one refresh are picked up by a later one.
-	const pageSize = 80 + Math.floor(Math.random() * 21);
+	const pageSize = 100;
 	// Details an admin has approved a change to belong to this site now, so the catalog no longer overwrites them.
 	const refreshedColumns = ['name', 'distillery', 'region', 'country', 'age', 'abv', 'batch', 'search_text']
 		.map((column) => `${column} = IIF(is_edited, whiskeys.${column}, excluded.${column})`)
 		.join(', ');
+	// Saved together at the end, so a failed download never leaves part of the catalog behind.
+	const pageInserts: D1PreparedStatement[] = [];
 	let synced = 0;
 	let pageCount = 1;
 	for (let page = 1; page <= Math.min(pageCount, MAX_PAGES); page++) {
@@ -71,6 +77,7 @@ export async function syncCatalog(database: D1Database): Promise<number> {
 		const rows = body.data.flatMap((whiskey) => {
 			const name = whiskey.nickname ?? whiskey.name;
 			if (!name || !whiskey.id) return [];
+			const country = readCatalogCountry(whiskey.country);
 			const distillery = whiskey.distillery ?? '';
 			const year = whiskey.release_year ? String(whiskey.release_year) : '';
 			// Many names already end in their year, and repeating it would read badly.
@@ -80,20 +87,21 @@ export async function syncCatalog(database: D1Database): Promise<number> {
 					abv: whiskey.abv,
 					age: whiskey.age,
 					batch,
-					country: whiskey.country,
+					country,
 					distillery,
 					externalId: whiskey.id,
 					imageUrl: safeImageUrl(whiskey.image_url),
 					name,
 					region: whiskey.region,
-					searchText: toSearchText(name, batch, distillery, whiskey.region, whiskey.country),
-					type: inferType(name, whiskey.country)
+					searchText: toSearchText(name, batch, distillery, whiskey.region, country),
+					type: inferType(name, country)
 				}
 			];
 		});
-		await database
-			.prepare(
-				`INSERT INTO whiskeys (external_id, name, distillery, region, country, age, abv, external_image_url,
+		pageInserts.push(
+			database
+				.prepare(
+					`INSERT INTO whiskeys (external_id, name, distillery, region, country, age, abv, external_image_url,
 					search_text, type, batch)
 				SELECT value ->> 'externalId', value ->> 'name', value ->> 'distillery', value ->> 'region',
 					value ->> 'country', value ->> 'age', value ->> 'abv', value ->> 'imageUrl', value ->> 'searchText',
@@ -102,10 +110,11 @@ export async function syncCatalog(database: D1Database): Promise<number> {
 				ON CONFLICT (external_id) DO UPDATE SET external_image_url = excluded.external_image_url,
 					type = IIF(is_edited, whiskeys.type, COALESCE(whiskeys.type, excluded.type)),
 					${refreshedColumns}`
-			)
-			.bind(JSON.stringify(rows))
-			.run();
+				)
+				.bind(JSON.stringify(rows))
+		);
 		synced += rows.length;
 	}
+	if (pageInserts.length) await database.batch(pageInserts);
 	return synced;
 }

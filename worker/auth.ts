@@ -120,7 +120,7 @@ export const authRoutes = new Hono<AppEnvironment>()
 		const anyUser = user ?? (await context.env.DB.prepare('SELECT 1 FROM users LIMIT 1').first());
 		const review = user?.isAdmin
 			? await context.env.DB.prepare(
-					`SELECT (SELECT COUNT(DISTINCT whiskey_id) FROM entries WHERE photo_key IS NOT NULL)
+					`SELECT (SELECT COUNT(DISTINCT whiskey_id) FROM photos)
 						+ (SELECT COUNT(*) FROM edits)
 						+ (SELECT COUNT(*) FROM whiskeys WHERE needs_review = 1) AS total`
 				).first<{ total: number }>()

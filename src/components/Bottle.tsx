@@ -28,17 +28,20 @@ export function describeWhiskey(whiskey: Whiskey): string {
 		.join(', ');
 }
 
+// Catalog images are cut-out bottles on a plain background; members send real photos.
+export function isMemberPhoto(url: string | null): boolean {
+	return !!url?.startsWith('/api/');
+}
+
 export function Bottle({ whiskey }: { whiskey: Whiskey }) {
 	const [failedUrl, setFailedUrl] = useState<string | null>(null);
 	const { imageUrl } = whiskey;
 	if (imageUrl && imageUrl !== failedUrl) {
-		// Catalog images are cut-out bottles that stand on the shelf; member photos fill the whole alcove.
-		const fit = imageUrl.startsWith('/api/') ? 'photo' : 'cutout';
 		return (
 			<div className='alcove'>
 				<img
 					alt={`Bottle of ${fullName(whiskey)}`}
-					className={fit}
+					className='bottle-image'
 					loading='lazy'
 					onError={() => setFailedUrl(imageUrl)}
 					src={imageUrl}

@@ -1,18 +1,28 @@
-import { type ChangeEvent, type InputHTMLAttributes, type ReactNode, useEffect, useId, useMemo, useState } from 'react';
+import { type InputHTMLAttributes, type ReactNode, useId, useState } from 'react';
 
-import { type Whiskey, WHISKEY_TYPES, type WhiskeyDetails, type WhiskeyType } from '../../shared/types';
+import {
+	type KnownNames,
+	type Whiskey,
+	WHISKEY_TYPES,
+	type WhiskeyDetails,
+	type WhiskeyType
+} from '../../shared/types';
+import { useLoad } from '../api';
+import { autofillProps, NO_AUTOFILL } from '../autofill';
+import { CountryField } from './CountryField';
+import { KnownNameField } from './KnownNameField';
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
 	hint?: string;
 	label: string;
 }
 
-export function Field({ hint, label, ...inputProps }: FieldProps) {
+export function Field({ autoComplete, hint, label, ...inputProps }: FieldProps) {
 	const id = useId();
 	return (
 		<div className='field'>
 			<label htmlFor={id}>{label}</label>
-			<input aria-describedby={hint && `${id}-hint`} id={id} {...inputProps} />
+			<input {...autofillProps(autoComplete)} aria-describedby={hint && `${id}-hint`} id={id} {...inputProps} />
 			{hint && (
 				<small className='hint' id={`${id}-hint`}>
 					{hint}
@@ -28,6 +38,7 @@ export function TypeField({ defaultValue, hint }: { defaultValue?: WhiskeyType |
 		<div className='field'>
 			<label htmlFor={id}>Type</label>
 			<select
+				{...NO_AUTOFILL}
 				aria-describedby={hint && `${id}-hint`}
 				defaultValue={defaultValue ?? ''}
 				id={id}
@@ -67,7 +78,7 @@ export function Picker({ label, onChange, options, value }: PickerProps) {
 	return (
 		<div className='field'>
 			<label htmlFor={id}>{label}</label>
-			<select id={id} onChange={(event) => onChange(event.target.value)} value={value}>
+			<select {...NO_AUTOFILL} id={id} onChange={(event) => onChange(event.target.value)} value={value}>
 				{options.map((option) => (
 					<option key={option.value} value={option.value}>
 						{option.label}
@@ -83,80 +94,7 @@ export function NoteField({ defaultValue }: { defaultValue?: string }) {
 	return (
 		<div className='field'>
 			<label htmlFor={id}>Why it's a favorite (optional)</label>
-			<textarea defaultValue={defaultValue} id={id} maxLength={1000} name='note' rows={3} />
-		</div>
-	);
-}
-
-function usePhotoChoice(onChange: (file: File | null) => void) {
-	const [file, setFile] = useState<File | null>(null);
-	const previewUrl = useMemo(() => file && URL.createObjectURL(file), [file]);
-	useEffect(
-		() => () => {
-			if (previewUrl) URL.revokeObjectURL(previewUrl);
-		},
-		[previewUrl]
-	);
-	const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-		const chosen = event.target.files?.[0] ?? null;
-		setFile(chosen);
-		onChange(chosen);
-	};
-	return { handleChange, previewUrl };
-}
-
-interface PhotoFieldProps {
-	hasPhoto: boolean;
-	onChange: (file: File | null) => void;
-}
-
-export function PhotoField({ hasPhoto, onChange }: PhotoFieldProps) {
-	const label = hasPhoto ? 'Suggest a better photo of the bottle (optional)' : 'Photo of the bottle (optional)';
-	const { handleChange, previewUrl } = usePhotoChoice(onChange);
-	return (
-		<>
-			<Field
-				accept='image/*'
-				hint='Show just the bottle: the whole thing, upright, label facing you. Everyone sees this picture, and if several people send one, an admin picks the best and the rest are deleted.'
-				label={label}
-				onChange={handleChange}
-				type='file'
-			/>
-			{previewUrl && <img alt='Your chosen photo' className='photo-preview' src={previewUrl} />}
-		</>
-	);
-}
-
-interface PhotoLineProps extends PhotoFieldProps {
-	pendingPhotoUrl: string | null;
-}
-
-// The one-line version for the edit panel, where the bottle's picture is already on screen.
-export function PhotoLine({ hasPhoto, onChange, pendingPhotoUrl }: PhotoLineProps) {
-	const id = useId();
-	const { handleChange, previewUrl } = usePhotoChoice(onChange);
-	const shownUrl = previewUrl ?? pendingPhotoUrl;
-	const status = previewUrl
-		? 'This will be sent when you save.'
-		: pendingPhotoUrl
-			? 'You sent this one. An admin will pick which photo the bottle keeps.'
-			: 'Just the bottle, upright, label facing you. An admin picks the best.';
-	return (
-		<div className='photo-line'>
-			{shownUrl && <img alt='The bottle photo you chose' src={shownUrl} />}
-			<label className='quiet'>
-				{shownUrl ? 'Change bottle photo' : hasPhoto ? 'Suggest a better bottle photo' : 'Add a bottle photo'}
-				<input
-					accept='image/*'
-					aria-describedby={`${id}-status`}
-					className='visually-hidden'
-					onChange={handleChange}
-					type='file'
-				/>
-			</label>
-			<small className='hint' id={`${id}-status`}>
-				{status}
-			</small>
+			<textarea {...NO_AUTOFILL} defaultValue={defaultValue} id={id} maxLength={1000} name='note' rows={3} />
 		</div>
 	);
 }
@@ -213,30 +151,41 @@ interface DetailFieldsProps {
 }
 
 export function DetailFields({ children, initialName, onNameChange, whiskey, withType = true }: DetailFieldsProps) {
+	const { data: known } = useLoad<KnownNames>('/whiskeys/known-names');
 	return (
 		<>
 			<div className='field-names'>
 				<Field
 					defaultValue={whiskey?.name ?? initialName}
+					autoComplete='whiskey-name'
 					label='Whiskey name'
 					maxLength={120}
-					name='name'
+					name='bottle'
 					onChange={(event) => onNameChange?.(event.target.value)}
 					required
 				/>
-				<Field
+				<KnownNameField
 					defaultValue={whiskey?.distillery}
+					knownNames={known?.distilleries}
 					label='Distillery'
 					maxLength={100}
-					name='distillery'
+					name='maker'
 					required
 				/>
 			</div>
 			{children}
 			{withType && <TypeField defaultValue={whiskey?.type} />}
 			<div className='field-row'>
-				<Field defaultValue={whiskey?.country ?? ''} label='Country (optional)' maxLength={60} name='country' />
-				<Field defaultValue={whiskey?.region ?? ''} label='Region (optional)' maxLength={60} name='region' />
+				<CountryField defaultValue={whiskey?.country} />
+				<KnownNameField
+					autoComplete='whiskey-region'
+					className='region'
+					defaultValue={whiskey?.region}
+					knownNames={known?.regions}
+					label='Region (optional)'
+					maxLength={60}
+					name='area'
+				/>
 			</div>
 			<div className='field-row'>
 				<Field
@@ -266,10 +215,10 @@ export function readDetails(form: FormData): WhiskeyDetails {
 		abv: number('abv'),
 		age: number('age'),
 		batch: text('batch'),
-		country: text('country'),
-		distillery: text('distillery'),
-		name: text('name'),
-		region: text('region'),
+		country: text('origin'),
+		distillery: text('maker'),
+		name: text('bottle'),
+		region: text('area'),
 		type: readType(form)
 	};
 }

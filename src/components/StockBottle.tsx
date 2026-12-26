@@ -112,7 +112,7 @@ const BOTTLE_ART: Record<WhiskeyType, BottleArt> = {
 export function StockBottle({ type }: { type: WhiskeyType | null }) {
 	if (!type) {
 		return (
-			<svg aria-label='No photo yet' className='cutout stock-bottle' role='img' viewBox='0 0 80 200'>
+			<svg aria-label='No photo yet' className='stock-bottle' role='img' viewBox='0 0 80 200'>
 				<path
 					className='outline-glass'
 					d='M32 6h16v14h-2v40c0 14 22 16 22 38v90c0 5-3 8-8 8H20c-5 0-8-3-8-8V98c0-22 22-24 22-38V20h-2z'
@@ -128,7 +128,7 @@ export function StockBottle({ type }: { type: WhiskeyType | null }) {
 	const longestWord = Math.max(...name.map((word) => word.length));
 	const fontSize = Math.min(17, (labelWidth - 8) / (longestWord * 0.47));
 	return (
-		<svg aria-label={`${type}, no photo yet`} className='cutout stock-bottle' role='img' viewBox='0 0 80 200'>
+		<svg aria-label={`${type}, no photo yet`} className='stock-bottle' role='img' viewBox='0 0 80 200'>
 			<path d={body} fill={glass} />
 			<rect fill={capColor} height={cap[3]} rx='2' width={cap[2]} x={cap[0]} y={cap[1]} />
 			<rect fill={labelColor} height={labelHeight} width={labelWidth} x={labelX} y={labelY} />

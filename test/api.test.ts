@@ -7,6 +7,7 @@ import type {
 	BottleReview,
 	EditReview,
 	IndexedWhiskey,
+	KnownNames,
 	MemberShelf,
 	PhotoReview,
 	SessionInfo,
@@ -200,7 +201,6 @@ describe('lists', () => {
 		const friend = await join(admin, 'sam');
 		expect((await friend.send('PATCH', `/entries/${entry.id}`, { note: 'x' })).status).toBe(404);
 		expect((await friend.send('DELETE', `/entries/${entry.id}`)).status).toBe(404);
-		expect((await friend.send('PUT', `/entries/${entry.id}/photo`, PNG)).status).toBe(404);
 	});
 
 	it('holds edits for approval, merges them, and keeps them through a sync', async () => {
@@ -306,6 +306,47 @@ describe('lists', () => {
 		expect((await admin.json<Whiskey[]>('GET', '/whiskeys?q=2017'))[0].batch).toBeNull();
 	});
 
+	it('loads the catalog once and never in part', async () => {
+		expect((await admin.send('POST', '/admin/catalog')).status).toBe(409);
+		await testEnv.DB.exec('DELETE FROM whiskeys');
+		const page = { data: [{ id: 'one', nickname: 'One' }], meta: { pages: 2 } };
+		const fetchPage = vi.spyOn(globalThis, 'fetch');
+		fetchPage.mockImplementationOnce(async () => Response.json(page));
+		fetchPage.mockImplementationOnce(async () => new Response('down', { status: 500 }));
+		expect((await admin.send('POST', '/admin/catalog')).status).toBe(502);
+		expect((await admin.json<AdminOverview>('GET', '/admin')).catalogCount).toBe(0);
+		expect((await admin.send('POST', '/admin/catalog')).status).toBe(200);
+		expect((await admin.json<AdminOverview>('GET', '/admin')).catalogCount).toBe(1);
+	});
+
+	it('lists known distilleries and regions for members, most used first', async () => {
+		const addFrom = (name: string, distillery: string, region: string) =>
+			admin.json('POST', '/entries', { details: { ...details(name), distillery, region }, note: '' });
+		await addFrom('One', 'Zuidam', 'Utah');
+		await addFrom('Two', 'Zuidam', 'Utah');
+		await addFrom('Three', 'Zuidam', '');
+		expect(await admin.json<KnownNames>('GET', '/whiskeys/known-names')).toEqual({
+			distilleries: [
+				{ bottleCount: 3, name: 'Zuidam' },
+				{ bottleCount: 1, name: "Maker's Mark" }
+			],
+			regions: [
+				{ bottleCount: 2, name: 'Utah' },
+				{ bottleCount: 1, name: 'Kentucky' }
+			]
+		});
+		expect((await new Client().send('GET', '/whiskeys/known-names')).status).toBe(401);
+	});
+
+	it('saves only listed countries, under one name each', async () => {
+		const add = (name: string, country: string) =>
+			admin.send('POST', '/entries', { details: { ...details(name), country }, note: '' });
+		expect((await add('Unlisted', 'Whiskeyland')).status).toBe(400);
+		expect((await add('No Country', '')).status).toBe(201);
+		const [catalogBottle] = await admin.json<Whiskey[]>('GET', '/whiskeys?q=maker');
+		expect(catalogBottle.country).toBe('United States');
+	});
+
 	it('queues bottles members add and merges copies', async () => {
 		const [sam, alex] = [await join(admin, 'sam'), await join(admin, 'alex')];
 		const addNew = (client: Client, name: string, note: string) =>
@@ -313,7 +354,7 @@ describe('lists', () => {
 		await addNew(admin, 'Rare Breed', 'Admin note');
 		const listBottles = () => admin.json<BottleReview[]>('GET', '/admin/bottles');
 		expect(await listBottles()).toEqual([]);
-		const typo = await addNew(sam, 'Rare Bred', 'Typo note');
+		await addNew(sam, 'Rare Bred', 'Typo note');
 		await addNew(sam, '101', '');
 		const [{ addedBy, whiskey: copy }, other] = await listBottles();
 		expect([addedBy, copy.name, other.whiskey.name]).toEqual(['sam', 'Rare Bred', '101']);
@@ -326,7 +367,7 @@ describe('lists', () => {
 		const keptId = index.find(([, name]) => name === 'Rare Breed')![0];
 		await sam.json('POST', '/entries', { note: 'Real note', whiskeyId: keptId });
 		await alex.json('POST', '/entries', { note: 'Alex note', whiskeyId: copy.id });
-		await sam.json('PUT', `/entries/${typo.id}/photo`, PNG);
+		await sam.json('PUT', `/whiskeys/${copy.id}/photo`, PNG);
 
 		const merge = `/admin/bottles/${copy.id}/merge`;
 		expect((await sam.send('POST', merge, { intoId: keptId })).status).toBe(403);
@@ -366,11 +407,7 @@ describe('lists', () => {
 		const [{ id: whiskeyId }] = await admin.json<Whiskey[]>('GET', '/whiskeys?q=101');
 		const [sam, alex] = [await join(admin, 'sam'), await join(admin, 'alex')];
 		const submit = async (client: Client, marker: number) => {
-			const { entries } = await client.json<MemberShelf>(
-				'GET',
-				`/members/${(await client.json<SessionInfo>('GET', '/session')).user?.username}`
-			);
-			await client.json('PUT', `/entries/${entries[0].id}/photo`, new Uint8Array([...PNG, marker]));
+			await client.json('PUT', `/whiskeys/${whiskeyId}/photo`, new Uint8Array([...PNG, marker]));
 		};
 		for (const [index, client] of [sam, alex].entries()) {
 			await client.json('POST', '/entries', { whiskeyId });
@@ -383,7 +420,7 @@ describe('lists', () => {
 		const [samKey, alexKey] = review.submissions.map((submission) => submission.key);
 
 		// This one arrives after the admin loaded the page, so choosing must not delete it unseen.
-		await admin.json('PUT', `/entries/${adminEntry}/photo`, new Uint8Array([...PNG, 9]));
+		await submit(admin, 9);
 		const choice = { chosenKey: alexKey, reviewedKeys: [samKey, alexKey] };
 		await admin.json('PUT', `/admin/photos/${whiskeyId}`, choice);
 		const [{ submissions: lateSubmissions }] = await admin.json<PhotoReview[]>('GET', '/admin/photos');
@@ -409,12 +446,45 @@ describe('lists', () => {
 		expect((await testEnv.PHOTOS.list()).keys).toHaveLength(0);
 	});
 
+	it('takes photo suggestions for bottles on other lists, without touching those lists', async () => {
+		const [sam, alex] = [await join(admin, 'sam'), await join(admin, 'alex')];
+		const { whiskeyId } = await sam.json<{ whiskeyId: number }>('POST', '/entries', {
+			details: details('101'),
+			note: 'Mine'
+		});
+		const photoPath = `/whiskeys/${whiskeyId}/photo`;
+		const countStored = async () => (await testEnv.PHOTOS.list()).keys.length;
+		const viewSam = async (client: Client) => (await client.json<MemberShelf>('GET', '/members/sam')).entries[0];
+		expect((await new Client().send('PUT', photoPath, PNG)).status).toBe(401);
+		expect((await alex.send('PUT', '/whiskeys/99999/photo', PNG)).status).toBe(404);
+		await alex.json('PUT', photoPath, PNG);
+		await alex.json('PUT', photoPath, new Uint8Array([...PNG, 7]));
+		expect(await countStored()).toBe(1);
+
+		// Only the sender sees it as waiting, and nothing personal on Sam's list changed.
+		expect((await viewSam(alex)).pendingPhotoUrl).not.toBeNull();
+		expect(await viewSam(sam)).toMatchObject({ note: 'Mine', pendingPhotoUrl: null, position: 1 });
+		expect((await alex.json<MemberShelf>('GET', '/members/alex')).entries).toEqual([]);
+		const [review] = await admin.json<PhotoReview[]>('GET', '/admin/photos');
+		expect(review.submissions.map((submission) => submission.displayName)).toEqual(['alex']);
+
+		await sam.json('DELETE', photoPath);
+		expect(await countStored()).toBe(1);
+		await alex.json('DELETE', photoPath);
+		expect(await countStored()).toBe(0);
+
+		// Once nobody lists the bottle it disappears, and so do photos other people sent of it.
+		await alex.json('PUT', photoPath, PNG);
+		await sam.json('DELETE', `/entries/${(await viewSam(sam)).id}`);
+		expect(await countStored()).toBe(0);
+	});
+
 	it('stores photos, shares them, and cleans up with the member', async () => {
 		const friend = await join(admin, 'sam');
-		const entry = await friend.json<{ id: number }>('POST', '/entries', { details: details('101') });
-		expect((await friend.send('PUT', `/entries/${entry.id}/photo`, new Uint8Array(50))).status).toBe(415);
-		expect((await friend.send('PUT', `/entries/${entry.id}/photo`, new Uint8Array(2_100_000))).status).toBe(413);
-		await friend.json('PUT', `/entries/${entry.id}/photo`, PNG);
+		const { whiskeyId } = await friend.json<{ whiskeyId: number }>('POST', '/entries', { details: details('101') });
+		expect((await friend.send('PUT', `/whiskeys/${whiskeyId}/photo`, new Uint8Array(50))).status).toBe(415);
+		expect((await friend.send('PUT', `/whiskeys/${whiskeyId}/photo`, new Uint8Array(2_100_000))).status).toBe(413);
+		await friend.json('PUT', `/whiskeys/${whiskeyId}/photo`, PNG);
 		const [whiskey] = await admin.json<Whiskey[]>('GET', '/whiskeys?q=101');
 		const photo = await new Client().send('GET', whiskey.imageUrl?.replace('/api', '') ?? '');
 		expect(photo.headers.get('content-type')).toBe('image/png');

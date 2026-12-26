@@ -107,6 +107,17 @@ export interface EditReview {
 // A compact row for matching names in the browser: id, name, batch, distillery, ABV.
 export type IndexedWhiskey = [id: number, name: string, batch: string | null, distillery: string, abv: number | null];
 
+// A distillery or region already in the database.
+export interface KnownName {
+	bottleCount: number;
+	name: string;
+}
+
+export interface KnownNames {
+	distilleries: KnownName[];
+	regions: KnownName[];
+}
+
 export interface BottleReview {
 	addedBy: string | null;
 	addedByUsername: string | null;

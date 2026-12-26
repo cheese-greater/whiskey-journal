@@ -6,10 +6,10 @@ A small site where invited friends rank their favorite whiskeys, with notes and 
 - Members sign in to edit their own list. Accounts are created from single-use invite links.
 - Releases of one whiskey with a different batch, year, age, or ABV are separate bottles.
 - Bottles members add appear right away and wait on the **Admin** page for a look. If one is a mistyped copy, an admin can merge it into the right bottle, which moves everyone's ranks and notes over.
-- Any member can edit any bottle's details. An admin approves each change on the **Admin** page before it shows for everyone. Approved changes to catalog bottles survive the daily refresh.
-- Each bottle has one picture. Members can each send a photo of the bottle, and an admin picks the best on the **Admin** page; the rest are deleted.
+- Any member can edit any bottle's details. An admin approves each change on the **Admin** page before it shows for everyone.
+- Each bottle has one picture. Members can each send a photo of any bottle, on their own list or someone else's, and an admin picks the best on the **Admin** page; the rest are deleted.
 - It can be installed as an app from the browser menu on phones and computers. It needs a connection to work.
-- Search covers the [DramLog](https://thedramlog.com/developers) catalog (CC BY 4.0) plus every bottle members have added.
+- Search covers a starting catalog from [DramLog](https://thedramlog.com/developers) (CC BY 4.0), with corrections, plus every bottle members have added. The catalog is loaded once, so later DramLog changes do not arrive.
 
 ## Run it locally
 
@@ -37,7 +37,7 @@ Open http://localhost:5173 and create the first account with the setup code in `
 
 3. Deploy: `npm run deploy`
 4. Set a long, random setup code: `npx wrangler secret put SETUP_CODE`
-5. Open your site's address, create your admin account, then go to **Admin** to invite friends.
+5. Open your site's address, create your admin account, then go to **Admin** to load the catalog and invite friends.
 
 ## Deploy from GitHub
 
@@ -50,12 +50,12 @@ Cloudflare's default build token cannot change D1 databases, so after adding a f
 
 ## How it fits together
 
-| Folder        | What it holds                                               |
-| ------------- | ----------------------------------------------------------- |
-| `src/`        | React site                                                  |
-| `worker/`     | API: accounts, lists, photos, admin, and daily catalog sync |
-| `shared/`     | Types used by both                                          |
-| `migrations/` | Database schema (D1)                                        |
+| Folder        | What it holds                                           |
+| ------------- | ------------------------------------------------------- |
+| `src/`        | React site                                              |
+| `worker/`     | API: accounts, lists, photos, admin, and catalog import |
+| `shared/`     | Types used by both                                      |
+| `migrations/` | Database schema (D1)                                    |
 
 Photos are shrunk in the browser and stored in Workers KV. The free plan allows 1 GB of storage and 1,000 writes a day.
 

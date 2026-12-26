@@ -48,9 +48,9 @@ export function AdminPage() {
 			<EditReviews />
 			<PhotoReviews />
 			<h2>Invite a friend</h2>
-			<form onSubmit={invite}>
+			<form autoComplete='off' data-form-type='other' onSubmit={invite}>
 				<Field
-					hint='Only you see this. They choose their own name.'
+					hint='Only you see this. They choose their own display name and login.'
 					label="Friend's name"
 					maxLength={40}
 					name='label'
@@ -116,7 +116,7 @@ export function AdminPage() {
 								<span>
 									{member.displayName}
 									<span className='facts'>
-										{member.username}, {member.entryCount}{' '}
+										Signs in as {member.username}, {member.entryCount}{' '}
 										{member.entryCount === 1 ? 'bottle' : 'bottles'}
 										{member.isAdmin && ', admin'}
 									</span>
@@ -160,21 +160,27 @@ export function AdminPage() {
 							</li>
 						))}
 					</ul>
-					<h2>Catalog</h2>
-					<p>{overview.catalogCount} bottles from DramLog. This refreshes itself daily.</p>
-					<button
-						className='quiet'
-						disabled={isBusy}
-						onClick={() =>
-							act(async () => {
-								const { synced } = await request<{ synced: number }>('POST', '/admin/catalog');
-								return `Catalog refreshed: ${synced} bottles.`;
-							})
-						}
-						type='button'
-					>
-						Refresh now
-					</button>
+					{overview.catalogCount === 0 && (
+						<>
+							<h2>Catalog</h2>
+							<p>
+								Start with the DramLog catalog, then correct it as you like. You can only do this once.
+							</p>
+							<button
+								className='quiet'
+								disabled={isBusy}
+								onClick={() =>
+									act(async () => {
+										const { synced } = await request<{ synced: number }>('POST', '/admin/catalog');
+										return `Catalog loaded: ${synced} bottles.`;
+									})
+								}
+								type='button'
+							>
+								Load catalog
+							</button>
+						</>
+					)}
 				</>
 			)}
 		</main>

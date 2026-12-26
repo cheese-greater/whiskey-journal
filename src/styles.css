@@ -430,6 +430,18 @@ main.narrow {
 	font-size: 1rem;
 }
 
+/* The build moves to its own line when both do not fit on one. */
+.footer-line {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	column-gap: 1.5rem;
+}
+
+.build {
+	white-space: nowrap;
+}
+
 .greeting {
 	color: var(--ink);
 	font-family: var(--display);

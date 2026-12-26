@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 
 import type { SessionInfo, Theme } from '../shared/types';
 import { errorMessage, request, useTitle } from './api';
+import { BUILD, COMMIT_ADDRESS } from './build';
 import { Icon, type IconName } from './components/Icon';
 import { SeasonMark } from './components/SeasonMark';
 import { JoinPage, SettingsPage, SetupPage, SignInPage } from './pages/AccountPages';
@@ -192,10 +193,16 @@ export function App() {
 			</Routes>
 			<footer className='site-footer'>
 				{season && <p className='greeting'>{GREETINGS[season]}</p>}
-				<p>
-					Catalog data from <a href='https://thedramlog.com/developers'>DramLog</a>, used under{' '}
-					<a href='https://creativecommons.org/licenses/by/4.0/'>CC BY 4.0</a>.
-				</p>
+				<div className='footer-line'>
+					<p>
+						Catalog data from <a href='https://thedramlog.com/developers'>DramLog</a>, used under{' '}
+						<a href='https://creativecommons.org/licenses/by/4.0/'>CC BY 4.0</a>.
+					</p>
+					<p className='build'>
+						Updated {BUILD.date} · <a href={COMMIT_ADDRESS}>{BUILD.commit}</a>
+						{BUILD.hasUncommittedChanges && '+'}
+					</p>
+				</div>
 			</footer>
 		</SessionContext>
 	);

@@ -50,7 +50,7 @@ export function AdminPage() {
 			<h2>Invite a friend</h2>
 			<form autoComplete='off' data-form-type='other' onSubmit={invite}>
 				<Field
-					hint='Only you see this. They choose their own display name and login.'
+					hint='Only admins see this. They choose their own display name and login.'
 					label="Friend's name"
 					maxLength={40}
 					name='label'
@@ -163,9 +163,7 @@ export function AdminPage() {
 					{overview.catalogCount === 0 && (
 						<>
 							<h2>Catalog</h2>
-							<p>
-								Start with the DramLog catalog, then correct it as you like. You can only do this once.
-							</p>
+							<p>Start with the bottles from DramLog. You can only do this once.</p>
 							<button
 								className='quiet'
 								disabled={isBusy}

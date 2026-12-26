@@ -130,13 +130,13 @@ function AddForm({ initialName, onBack, onChoose, whiskey }: AddFormProps) {
 			{whiskey && (
 				<p className='hint'>
 					{isNewBatch
-						? 'Set the batch, age, or ABV from your label. Yours is added as its own bottle, and this one stays as it is.'
+						? 'Set the batch, age, or ABV from your label. Yours is added as its own bottle.'
 						: user?.isAdmin
-							? "Fill in what's missing and fix what's wrong. Your changes show for everyone right away."
-							: "Fill in what's missing and fix what's wrong. Your changes show for everyone once an admin approves them."}
+							? 'Your changes show for everyone right away.'
+							: 'Your changes show for everyone once an admin approves them.'}
 				</p>
 			)}
-			<p className='hint'>{ADMIN_CHANGES_NOTE}</p>
+			{!user?.isAdmin && <p className='hint'>{ADMIN_CHANGES_NOTE}</p>}
 			<DetailFields initialName={initialName} onNameChange={setName} whiskey={whiskey}>
 				{!whiskey && <DidYouMean name={name} onChoose={onChoose} />}
 			</DetailFields>
@@ -189,7 +189,6 @@ export function AddPage() {
 			<h1>Find a bottle</h1>
 			<Field
 				autoFocus
-				hint='Searches the catalog and every bottle your friends have added.'
 				label='Whiskey or distillery'
 				onChange={(event) => setSearch(event.target.value)}
 				type='search'
@@ -222,8 +221,7 @@ export function AddPage() {
 				Not listed?{' '}
 				<button className='link' onClick={() => setChoice('new')} type='button'>
 					Add it yourself
-				</button>{' '}
-				with a photo of the bottle.
+				</button>
 			</p>
 		</main>
 	);

@@ -105,9 +105,8 @@ export function PhotoFramer({ onChange, photo }: PhotoFramerProps) {
 			</div>
 			<div className='framer-tools'>
 				<p className='hint' id={`${id}-hint`}>
-					Drag the photo to move it, or use the arrow keys. Zoom in to crop, or out to add space around the
-					bottle. Keep it inside the arch and above the dashed circle, where the rank badge goes. The dimmed
-					corners are saved too, and show in lists.
+					Drag to move and zoom to fit. The dimmed corners only show in lists.
+					<span className='visually-hidden'> The arrow keys also move the photo.</span>
 				</p>
 				<label htmlFor={`${id}-zoom`}>Zoom</label>
 				{/* Doubling the zoom always takes the same distance on the slider. */}

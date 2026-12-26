@@ -84,13 +84,14 @@ export function BottleEditor({ bottle, onDone, onMerge, onRemoved }: BottleEdito
 				<DetailFields whiskey={proposed} withType={false} />
 			</div>
 			<p className='hint'>
-				{pendingEdit
-					? 'This includes your changes that are waiting for an admin.'
-					: user?.isAdmin
-						? "Changes to the bottle's details show for everyone right away."
-						: "Changes to the bottle's details show for everyone once an admin approves them."}{' '}
-				{ADMIN_CHANGES_NOTE} If yours is a different batch, <Link to='/add'>add it as its own bottle</Link>{' '}
-				instead.
+				{user?.isAdmin
+					? 'Changes show for everyone right away.'
+					: `${
+							pendingEdit
+								? 'This includes your changes that are waiting for an admin.'
+								: 'Changes show for everyone once an admin approves them.'
+						} ${ADMIN_CHANGES_NOTE}`}{' '}
+				Different batch? <Link to='/add'>Add it as its own bottle</Link>.
 			</p>
 			{ownListing && <NoteField defaultValue={ownListing.note} />}
 			<PhotoField

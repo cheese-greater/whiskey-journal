@@ -51,7 +51,7 @@ function DisplayNameField({ defaultValue }: { defaultValue?: string }) {
 	return (
 		<Field
 			defaultValue={defaultValue}
-			hint='The title of your list, such as "Sam" or "Bourbon Sam". You can change it anytime.'
+			hint='The title of your list. You can change it anytime.'
 			label='Display name'
 			maxLength={40}
 			name='shelfTitle'
@@ -88,7 +88,7 @@ function NewAccountFields() {
 				<Field
 					autoCapitalize='none'
 					autoComplete='username'
-					hint="You type this to sign in. It is also in your list's web address, and you cannot change it later. Use 3 to 24 letters, numbers, dashes, or underscores."
+					hint="3 to 24 letters, numbers, dashes, or underscores. It appears in your list's web address and cannot be changed."
 					label='Login username'
 					maxLength={24}
 					minLength={3}

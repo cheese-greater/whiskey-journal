@@ -139,7 +139,7 @@ function StrengthFields({ initialAbv }: { initialAbv: number | null }) {
 	);
 }
 
-export const ADMIN_CHANGES_NOTE = "An admin may adjust a bottle's details to match the rest of the database.";
+export const ADMIN_CHANGES_NOTE = 'An admin may adjust these details.';
 
 interface DetailFieldsProps {
 	// Shown right under the name.

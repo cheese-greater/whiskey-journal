@@ -74,8 +74,8 @@ export function MergeConfirm({ onCancel, onMerged, source, target }: MergeConfir
 				<ComparedBottle heading='Keep' whiskey={target} />
 			</div>
 			<p>
-				Everyone who lists the first bottle will list the second one instead, with their rank and note. The
-				first bottle is then deleted. You cannot undo this.
+				Everyone who lists the first bottle gets the second one instead, keeping their rank and note. This
+				cannot be undone.
 			</p>
 			{error && <p role='alert'>{error}</p>}
 			<div className='actions'>

@@ -5,19 +5,18 @@ import type { BottleView } from '../../shared/types';
 import { request, useAction } from '../api';
 import { type PhotoDraft, preparePhoto } from '../photo';
 import { useSession } from '../session';
-import { fullName } from './Bottle';
 import { ADMIN_CHANGES_NOTE, DetailFields, Field, hasChanges, NoteField, readDetails, TypeField } from './Fields';
 import { PhotoField } from './PhotoField';
+import { RemoveButton } from './RemoveButton';
 
 interface BottleEditorProps {
 	bottle: BottleView;
 	onDone: () => void;
 	onMerge?: () => void;
-	onRemoved: () => void;
 }
 
 // Anyone can suggest changes to the details and photo. Rank and note only appear when the bottle is on your list.
-export function BottleEditor({ bottle, onDone, onMerge, onRemoved }: BottleEditorProps) {
+export function BottleEditor({ bottle, onDone, onMerge }: BottleEditorProps) {
 	const { user } = useSession();
 	const { error, isBusy, run } = useAction();
 	const [photo, setPhoto] = useState<PhotoDraft | null>(null);
@@ -47,18 +46,6 @@ export function BottleEditor({ bottle, onDone, onMerge, onRemoved }: BottleEdito
 			await request('DELETE', `/whiskeys/${whiskey.id}/photo`);
 			onDone();
 		});
-	const removeEntry = (entryId: number) => {
-		if (
-			!confirm(
-				`Remove ${fullName(whiskey)} from your list? Your note will be deleted, along with any photo still waiting for review.`
-			)
-		)
-			return;
-		run(async () => {
-			await request('DELETE', `/entries/${entryId}`);
-			onRemoved();
-		});
-	};
 
 	return (
 		<form autoComplete='off' className='editor' data-form-type='other' onSubmit={save}>
@@ -104,25 +91,24 @@ export function BottleEditor({ bottle, onDone, onMerge, onRemoved }: BottleEdito
 			{error && <p role='alert'>{error}</p>}
 			<div className='actions'>
 				<button className='button' disabled={isBusy} type='submit'>
-					{isBusy ? 'Saving...' : ownListing || user?.isAdmin ? 'Save changes' : 'Send for approval'}
+					{isBusy ? 'Saving...' : ownListing || user?.isAdmin ? 'Save' : 'Send for approval'}
 				</button>
 				<button className='quiet' disabled={isBusy} onClick={onDone} type='button'>
 					Cancel
 				</button>
 				{onMerge && (
-					<button className='quiet' disabled={isBusy} onClick={onMerge} type='button'>
-						Merge into another bottle
+					<button
+						className='quiet'
+						disabled={isBusy}
+						onClick={onMerge}
+						title='Merge into another bottle'
+						type='button'
+					>
+						Merge
 					</button>
 				)}
 				{ownListing && (
-					<button
-						className='quiet danger push-right'
-						disabled={isBusy}
-						onClick={() => removeEntry(ownListing.entryId)}
-						type='button'
-					>
-						Remove bottle
-					</button>
+					<RemoveButton disabled={isBusy} entryId={ownListing.entryId} onRemoved={onDone} whiskey={whiskey} />
 				)}
 			</div>
 		</form>

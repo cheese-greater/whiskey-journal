@@ -93,20 +93,6 @@ async function findOwnEntry(context: AppContext): Promise<{ id: number; user_id:
 	return row ?? fail(404, 'That bottle is not on your list.');
 }
 
-// Bottles added by members disappear once nobody lists them, so typos do not linger in search.
-// The first statement returns the photos that go with them, and has to run before the second.
-export function deleteUnlistedWhiskeys(database: D1Database): [D1PreparedStatement, D1PreparedStatement] {
-	const unlisted = `external_id IS NULL
-		AND NOT EXISTS (SELECT 1 FROM entries WHERE entries.whiskey_id = whiskeys.id)`;
-	return [
-		database.prepare(
-			`SELECT photo_key FROM whiskeys WHERE ${unlisted}
-			UNION SELECT photo_key FROM photos WHERE whiskey_id IN (SELECT id FROM whiskeys WHERE ${unlisted})`
-		),
-		database.prepare(`DELETE FROM whiskeys WHERE ${unlisted}`)
-	];
-}
-
 // Withdraws a member's waiting photo of a bottle.
 function deletePendingPhoto(database: D1Database, whiskeyId: number, userId: number): D1PreparedStatement {
 	return database
@@ -426,14 +412,14 @@ export const listRoutes = new Hono<AppEnvironment>()
 	})
 	.delete('/entries/:id', async (context) => {
 		const entry = await findOwnEntry(context);
-		const [pending, , unlisted] = await context.env.DB.batch<{ photo_key: string | null }>([
+		// Only the entry goes. The whiskey stays for everyone, even when it was on nobody else's list.
+		const [pending] = await context.env.DB.batch<{ photo_key: string | null }>([
 			deletePendingPhoto(context.env.DB, entry.whiskey_id, entry.user_id),
-			context.env.DB.prepare('DELETE FROM entries WHERE id = ?').bind(entry.id),
-			...deleteUnlistedWhiskeys(context.env.DB)
+			context.env.DB.prepare('DELETE FROM entries WHERE id = ?').bind(entry.id)
 		]);
 		await deleteUnusedPhotos(
 			context.env,
-			[...pending.results, ...unlisted.results].map((row) => row.photo_key)
+			pending.results.map((row) => row.photo_key)
 		);
 		return context.json({ ok: true });
 	})

@@ -4,14 +4,7 @@ import { randomToken, sha256 } from './auth';
 import { syncCatalog } from './catalog';
 import { applyDetails, findDetails } from './edits';
 import { type AppEnvironment, fail, readBody, readId, readText, requireAdmin } from './http';
-import {
-	deleteUnlistedWhiskeys,
-	deleteUnusedPhotos,
-	photoUrl,
-	toWhiskey,
-	WHISKEY_COLUMNS,
-	type WhiskeyRow
-} from './lists';
+import { deleteUnusedPhotos, photoUrl, toWhiskey, WHISKEY_COLUMNS, type WhiskeyRow } from './lists';
 
 const INVITE_LIFETIME = 7 * 24 * 60 * 60 * 1000;
 
@@ -77,14 +70,13 @@ export const adminRoutes = new Hono<AppEnvironment>()
 		const memberId = readId(context);
 		if (memberId === requireAdmin(context).id) fail(400, 'You cannot remove yourself.');
 		const database = context.env.DB;
-		const [photos, , unlisted] = await database.batch<{ photo_key: string | null }>([
+		const [photos] = await database.batch<{ photo_key: string | null }>([
 			database.prepare('SELECT photo_key FROM photos WHERE user_id = ?').bind(memberId),
-			database.prepare('DELETE FROM users WHERE id = ?').bind(memberId),
-			...deleteUnlistedWhiskeys(database)
+			database.prepare('DELETE FROM users WHERE id = ?').bind(memberId)
 		]);
 		await deleteUnusedPhotos(
 			context.env,
-			[...photos.results, ...unlisted.results].map((row) => row.photo_key)
+			photos.results.map((row) => row.photo_key)
 		);
 		return context.json({ ok: true });
 	})

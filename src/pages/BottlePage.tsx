@@ -7,6 +7,7 @@ import { BarrelHead, Bottle, fullName, WhiskeyName } from '../components/Bottle'
 import { BottleEditor } from '../components/BottleEditor';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { MergeTool } from '../components/Merge';
+import { RemoveButton } from '../components/RemoveButton';
 import { useScrollMemory } from '../scrollMemory';
 import { useSession } from '../session';
 
@@ -54,7 +55,7 @@ export function BottlePage() {
 	if (!bottle) return <main>Loading bottle...</main>;
 
 	const { listings, pendingEdit, pendingPhotoUrl, whiskey } = bottle;
-	const isOnOwnList = listings.some((listing) => listing.username === user?.username);
+	const ownListing = listings.find((listing) => listing.username === user?.username);
 	const finish = () => {
 		setMode('view');
 		reload();
@@ -88,13 +89,13 @@ export function BottlePage() {
 					{withdrawError && <p role='alert'>{withdrawError}</p>}
 					{mode === 'view' && (
 						<div className='actions'>
-							{!isOnOwnList && (
+							{!ownListing && (
 								<Link className='button' to={`/add?bottle=${whiskey.id}`}>
-									Add to my list
+									Add to list
 								</Link>
 							)}
 							<button className='quiet' onClick={() => setMode('edit')} type='button'>
-								{isOnOwnList ? 'Edit' : user?.isAdmin ? 'Edit details' : 'Suggest an edit'}
+								{ownListing ? 'Edit' : user?.isAdmin ? 'Edit details' : 'Suggest an edit'}
 							</button>
 						</div>
 					)}
@@ -105,7 +106,6 @@ export function BottlePage() {
 					bottle={bottle}
 					onDone={finish}
 					onMerge={user?.isAdmin ? () => setMode('merge') : undefined}
-					onRemoved={() => navigate(`/list/${user?.username}`, { replace: true })}
 				/>
 			)}
 			{mode === 'merge' && (
@@ -135,6 +135,10 @@ export function BottlePage() {
 								</h3>
 								{listing.note && <p className='note'>{listing.note}</p>}
 							</div>
+							{/* The edit form has its own. */}
+							{mode === 'view' && listing === ownListing && (
+								<RemoveButton entryId={listing.entryId} onRemoved={finish} whiskey={whiskey} />
+							)}
 						</li>
 					))}
 				</ul>

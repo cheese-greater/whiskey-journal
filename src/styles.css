@@ -888,7 +888,8 @@ a.shelf-bottle:hover .alcove {
 
 .listings li {
 	display: flex;
-	align-items: flex-start;
+	flex-wrap: wrap;
+	align-items: center;
 	gap: 1rem;
 	padding: 0.9rem 1rem;
 	background: var(--surface);
@@ -896,8 +897,12 @@ a.shelf-bottle:hover .alcove {
 }
 
 .listings li > div {
-	align-self: center;
+	flex: 1;
 	min-width: 0;
+}
+
+.listings li > [role='alert'] {
+	flex-basis: 100%;
 }
 
 .listings h3 {
@@ -1070,10 +1075,6 @@ form {
 .photo-line label:focus-within {
 	outline: 3px solid var(--action);
 	outline-offset: 3px;
-}
-
-.push-right {
-	margin-left: auto;
 }
 
 .field {
@@ -1308,6 +1309,50 @@ form {
 .danger {
 	border-color: var(--danger);
 	color: var(--danger);
+}
+
+/* At the right end, with the icon itself in line with the edge. */
+:is(.actions, .listings li) > .icon-button.danger {
+	margin-left: auto;
+	margin-right: -0.6rem;
+}
+
+.button.danger {
+	background: var(--danger);
+	color: var(--action-ink);
+}
+
+/* Asks before something that cannot be undone. */
+.confirm {
+	width: min(28rem, calc(100% - 2rem));
+	margin: auto;
+	padding: 0;
+	border: 0;
+	border-top: 6px solid var(--beam);
+	background: var(--surface);
+	color: var(--ink);
+}
+
+.confirm::backdrop {
+	background: #0006;
+}
+
+.confirm-contents {
+	display: grid;
+	gap: 1rem;
+	padding: 1.25rem;
+}
+
+.confirm-contents h2 {
+	margin: 0;
+	font-size: 1.4rem;
+	overflow-wrap: anywhere;
+}
+
+.confirm-actions {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0.5rem;
 }
 
 .link {
@@ -1619,6 +1664,18 @@ form {
 		border-top: 6px solid var(--beam);
 		background: var(--surface);
 		color: var(--ink);
+	}
+
+	/* The same sheet as the filters. */
+	.confirm {
+		inset: auto 0 0;
+		width: 100%;
+		max-width: none;
+		margin: 0;
+	}
+
+	.confirm-contents {
+		padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
 	}
 
 	.list-filters > .field {

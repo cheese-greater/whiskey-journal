@@ -194,7 +194,12 @@ describe('lists', () => {
 		expect(shelf.entries[1].note).toBe('Baking spice');
 		expect((await admin.send('PUT', '/entries/order', { entryIds: [first.id] })).status).toBe(409);
 		await admin.json('DELETE', `/entries/${first.id}`);
-		expect(await admin.json<Whiskey[]>('GET', '/whiskeys?q=101')).toHaveLength(0);
+		expect((await admin.json<MemberShelf>('GET', '/members/admin')).entries).toHaveLength(1);
+		// The whiskey outlives its last listing, and can be added again.
+		const [kept] = await admin.json<Whiskey[]>('GET', '/whiskeys?q=101');
+		expect(kept.name).toBe('101');
+		expect((await admin.json<BottleView>('GET', `/bottles/${kept.id}`)).listings).toEqual([]);
+		await admin.json('POST', '/entries', { whiskeyId: kept.id });
 	});
 
 	it('shows everyone who lists a bottle, with the viewer first and ranks that skip gaps', async () => {
@@ -487,7 +492,8 @@ describe('lists', () => {
 		expect((await testEnv.PHOTOS.list()).keys).toHaveLength(1);
 		await sam.json('DELETE', `/entries/${(await sam.json<MemberShelf>('GET', '/members/sam')).entries[0].id}`);
 		await admin.json('DELETE', `/entries/${adminEntry}`);
-		expect((await testEnv.PHOTOS.list()).keys).toHaveLength(0);
+		// The bottle stays when its last listing goes, and so does its chosen photo.
+		expect((await testEnv.PHOTOS.list()).keys.map((key) => key.name)).toEqual([alexKey]);
 	});
 
 	it('takes photo suggestions for bottles on other lists, without touching those lists', async () => {
@@ -520,10 +526,10 @@ describe('lists', () => {
 		await alex.json('DELETE', photoPath);
 		expect(await countStored()).toBe(0);
 
-		// Once nobody lists the bottle it disappears, and so do photos other people sent of it.
+		// The bottle stays once nobody lists it, and so do photos other people sent of it.
 		await alex.json('PUT', photoPath, PNG);
 		await sam.json('DELETE', `/entries/${(await viewSam(sam)).id}`);
-		expect(await countStored()).toBe(0);
+		expect(await countStored()).toBe(1);
 	});
 
 	it("shows an admin's photo at once and leaves waiting ones alone", async () => {
@@ -593,7 +599,7 @@ describe('lists', () => {
 		const { members } = await admin.json<AdminOverview>('GET', '/admin');
 		await admin.json('DELETE', `/admin/members/${members[1].id}`);
 		expect((await testEnv.PHOTOS.list()).keys).toHaveLength(0);
-		expect(await admin.json<Whiskey[]>('GET', '/whiskeys?q=101')).toHaveLength(0);
+		expect(await admin.json<Whiskey[]>('GET', '/whiskeys?q=101')).toHaveLength(1);
 	});
 });
 

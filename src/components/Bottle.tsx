@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import type { Whiskey } from '../../shared/types';
+import { findEdgeColor } from '../photo';
 import { StockBottle } from './StockBottle';
 
 // For places that need one string, such as alt text and confirmations.
@@ -35,15 +36,25 @@ export function isMemberPhoto(url: string | null): boolean {
 
 export function Bottle({ whiskey }: { whiskey: Whiskey }) {
 	const [failedUrl, setFailedUrl] = useState<string | null>(null);
+	const [edge, setEdge] = useState<{ color: string | null; url: string } | null>(null);
 	const { imageUrl } = whiskey;
 	if (imageUrl && imageUrl !== failedUrl) {
 		return (
-			<div className='alcove'>
+			<div
+				className='alcove'
+				style={edge?.url === imageUrl && edge.color ? { background: edge.color } : undefined}
+			>
 				<img
 					alt={`Bottle of ${fullName(whiskey)}`}
 					className='bottle-image'
 					loading='lazy'
 					onError={() => setFailedUrl(imageUrl)}
+					onLoad={(event) => {
+						// Browsers do not let pages read pictures from other sites, such as the catalog's cut-outs.
+						if (isMemberPhoto(imageUrl)) {
+							setEdge({ color: findEdgeColor(event.currentTarget), url: imageUrl });
+						}
+					}}
 					src={imageUrl}
 				/>
 			</div>

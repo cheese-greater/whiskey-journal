@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export async function request<Result = unknown>(method: string, path: string, body?: unknown): Promise<Result> {
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
 	const isPhoto = body instanceof Blob;
 	const response = await fetch(`/api${path}`, {
 		body: body === undefined ? undefined : isPhoto ? body : JSON.stringify(body),
@@ -9,9 +9,17 @@ export async function request<Result = unknown>(method: string, path: string, bo
 	}).catch(() => {
 		throw new Error('Could not reach the site. Check your connection and try again.');
 	});
+	if (response.ok) return response;
 	const result = (await response.json().catch(() => null)) as { error?: string } | null;
-	if (!response.ok) throw new Error(result?.error ?? 'Something went wrong. Try again.');
-	return result as Result;
+	throw new Error(result?.error ?? 'Something went wrong. Try again.');
+}
+
+export async function request<Result = unknown>(method: string, path: string, body?: unknown): Promise<Result> {
+	return (await send(method, path, body)).json();
+}
+
+export async function requestPhoto(method: string, path: string, body?: Blob): Promise<Blob> {
+	return (await send(method, path, body)).blob();
 }
 
 export function errorMessage(error: unknown): string {

@@ -420,7 +420,7 @@ describe('lists', () => {
 		const [samKey, alexKey] = review.submissions.map((submission) => submission.key);
 
 		// This one arrives after the admin loaded the page, so choosing must not delete it unseen.
-		await submit(admin, 9);
+		await submit(await join(admin, 'kim'), 9);
 		const choice = { chosenKey: alexKey, reviewedKeys: [samKey, alexKey] };
 		await admin.json('PUT', `/admin/photos/${whiskeyId}`, choice);
 		const [{ submissions: lateSubmissions }] = await admin.json<PhotoReview[]>('GET', '/admin/photos');
@@ -477,6 +477,60 @@ describe('lists', () => {
 		await alex.json('PUT', photoPath, PNG);
 		await sam.json('DELETE', `/entries/${(await viewSam(sam)).id}`);
 		expect(await countStored()).toBe(0);
+	});
+
+	it("shows an admin's photo at once and leaves waiting ones alone", async () => {
+		const sam = await join(admin, 'sam');
+		const { whiskeyId } = await sam.json<{ whiskeyId: number }>('POST', '/entries', { details: details('101') });
+		const photoPath = `/whiskeys/${whiskeyId}/photo`;
+		const findUrl = async () => (await admin.json<Whiskey>('GET', `/whiskeys/${whiskeyId}`)).imageUrl;
+		await sam.json('PUT', photoPath, PNG);
+		const samUrl = await findUrl();
+		expect(await admin.json('PUT', photoPath, PNG)).toEqual({ status: 'applied' });
+		const firstUrl = await findUrl();
+		expect(firstUrl).not.toBe(samUrl);
+		await admin.json('PUT', photoPath, PNG);
+		expect(await findUrl()).not.toBe(firstUrl);
+		expect(await admin.json<PhotoReview[]>('GET', '/admin/photos')).toHaveLength(1);
+		expect((await testEnv.PHOTOS.list()).keys).toHaveLength(2);
+	});
+
+	it('removes backgrounds for members only, with a daily limit and clear errors', async () => {
+		const settings = testEnv as unknown as { IMAGES: unknown };
+		const realImages = settings.IMAGES;
+		let failure: Error | null = null;
+		const transform = vi.fn(() => ({
+			output: async () => {
+				if (failure) throw failure;
+				return { image: () => new Blob([PNG]).stream() };
+			}
+		}));
+		settings.IMAGES = { input: () => ({ transform }) };
+		try {
+			const cutOut = (client: Client, body: Uint8Array = PNG) => client.send('POST', '/photos/cutout', body);
+			expect((await cutOut(new Client())).status).toBe(401);
+			expect((await cutOut(admin, new Uint8Array(50))).status).toBe(415);
+			expect(transform).not.toHaveBeenCalled();
+			const cutout = await cutOut(admin);
+			expect(new Uint8Array(await cutout.arrayBuffer())).toEqual(PNG);
+			expect(transform).toHaveBeenCalledWith(expect.objectContaining({ segment: 'foreground' }));
+			vi.spyOn(console, 'error').mockImplementation(() => undefined);
+			failure = Object.assign(new Error('limit'), { code: 9422 });
+			const used = await cutOut(admin);
+			expect([used.status, await used.text()]).toEqual([429, expect.stringContaining("This month's")]);
+			failure = new Error('broken');
+			expect((await cutOut(admin)).status).toBe(502);
+			failure = null;
+			await testEnv.DB.prepare('UPDATE cutout_usage SET used = 19').run();
+			expect((await cutOut(admin)).status).toBe(200);
+			expect((await cutOut(admin)).status).toBe(429);
+			expect((await cutOut(await join(admin, 'sam'))).status).toBe(200);
+			await testEnv.DB.prepare('UPDATE cutout_usage SET day = day - 1').run();
+			expect((await cutOut(admin)).status).toBe(200);
+			expect((await testEnv.PHOTOS.list()).keys).toEqual([]);
+		} finally {
+			settings.IMAGES = realImages;
+		}
 	});
 
 	it('stores photos, shares them, and cleans up with the member', async () => {

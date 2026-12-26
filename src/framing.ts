@@ -46,6 +46,13 @@ export function fillFrame(photo: Size): Framing {
 	return zoomTo(photo, WHOLE_PHOTO, 1 / Math.min(height, width));
 }
 
+// Sizes a cut-out bottle to fit inside the arch, standing just above the rank badge.
+export function standBottle(bottle: Size): Framing {
+	const { height, width } = relativeSize(bottle, 1);
+	const zoom = Math.max(MIN_ZOOM, Math.min(0.82 / height, 0.72 / width));
+	return moveTo(bottle, { x: 0, y: 0.38 - (height * zoom) / 2, zoom });
+}
+
 export function placePhoto(photo: Size, { x, y, zoom }: Framing): Size & { left: number; top: number } {
 	const size = relativeSize(photo, zoom);
 	return {

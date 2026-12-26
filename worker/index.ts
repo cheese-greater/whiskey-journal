@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { adminRoutes } from './admin';
 import { authRoutes, loadUser } from './auth';
+import { cutoutRoutes } from './cutouts';
 import { type AppEnvironment, fail, requireUser } from './http';
 import { listRoutes } from './lists';
 
@@ -24,6 +25,7 @@ app.use(async (context, next) => {
 });
 
 app.route('/', authRoutes);
+app.route('/', cutoutRoutes);
 app.route('/', listRoutes);
 app.route('/admin', adminRoutes);
 app.notFound((context) => context.json({ error: 'Not found.' }, 404));

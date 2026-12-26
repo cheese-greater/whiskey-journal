@@ -477,19 +477,13 @@ main.narrow {
 	grid-template-columns: minmax(9rem, 17rem) minmax(0, 1fr);
 }
 
-.ranking > .top-pick > .alcove {
-	min-height: 22rem;
-}
-
 .ranking > .top-pick h2 {
 	font-size: clamp(1.5rem, 4vw, 2.25rem);
 }
 
 .ranking > li > .alcove {
-	/* Grows with long notes so the bottle always stands on the beam. */
-	aspect-ratio: auto;
-	min-height: 12rem;
-	border-radius: 0;
+	/* Keeps its shape beside long notes, and still stands on the beam. */
+	align-self: end;
 }
 
 .ranking-text {
@@ -584,6 +578,7 @@ form {
 	max-width: 100%;
 	aspect-ratio: 3 / 4;
 	overflow: hidden;
+	background: linear-gradient(var(--alcove-shade), var(--alcove) 35%);
 	border: 2px solid var(--hoop);
 	border-radius: var(--arch);
 }
@@ -1121,10 +1116,6 @@ form {
 	.shelf {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		row-gap: 1.5rem;
-	}
-
-	.ranking > .top-pick > .alcove {
-		min-height: 12rem;
 	}
 
 	.ranking > li,

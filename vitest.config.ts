@@ -12,6 +12,7 @@ export default defineConfig({
 					TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, 'migrations'))
 				}
 			},
+			remoteBindings: false,
 			wrangler: { configPath: './wrangler.jsonc' }
 		}))
 	]

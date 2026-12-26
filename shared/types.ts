@@ -11,6 +11,8 @@ export const WHISKEY_TYPES = [
 ] as const;
 export type WhiskeyType = (typeof WHISKEY_TYPES)[number];
 
+export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+
 export type Theme = 'light' | 'dark';
 
 export interface CurrentUser {

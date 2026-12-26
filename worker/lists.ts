@@ -3,6 +3,7 @@ import {
 	type Entry,
 	type KnownName,
 	type KnownNames,
+	MAX_PHOTO_BYTES,
 	type MemberShelf,
 	type Whiskey,
 	type WhiskeyType
@@ -22,7 +23,6 @@ import {
 } from './http';
 
 const SHELF_PREVIEW = 6;
-const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const NOTE_LENGTH = 1000;
 
 export interface WhiskeyRow {
@@ -133,6 +133,15 @@ function detectImageType(bytes: Uint8Array): string | null {
 	if (bytes[0] === 0x89 && ascii(1, 4) === 'PNG') return 'image/png';
 	if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
 	return null;
+}
+
+export async function readPhoto(context: AppContext): Promise<{ bytes: ArrayBuffer; contentType: string }> {
+	const tooLarge = 'That photo is too large. The limit is 2 MB.';
+	if (Number(context.req.header('content-length') ?? 0) > MAX_PHOTO_BYTES) fail(413, tooLarge);
+	const bytes = await context.req.arrayBuffer();
+	if (bytes.byteLength > MAX_PHOTO_BYTES) fail(413, tooLarge);
+	const contentType = detectImageType(new Uint8Array(bytes)) ?? fail(415, 'Photos must be JPEG, PNG, or WebP.');
+	return { bytes, contentType };
 }
 
 export const listRoutes = new Hono<AppEnvironment>()
@@ -249,25 +258,24 @@ export const listRoutes = new Hono<AppEnvironment>()
 		const whiskeyId = readId(context);
 		const database = context.env.DB;
 		if (!(await findDetails(database, whiskeyId))) fail(404, 'That whiskey is no longer available.');
-		const tooLarge = 'That photo is too large. The limit is 2 MB.';
-		if (Number(context.req.header('content-length') ?? 0) > MAX_PHOTO_BYTES) fail(413, tooLarge);
-		const photo = await context.req.arrayBuffer();
-		if (photo.byteLength > MAX_PHOTO_BYTES) fail(413, tooLarge);
-		const contentType = detectImageType(new Uint8Array(photo));
-		if (!contentType) fail(415, 'Photos must be JPEG, PNG, or WebP.');
+		const { bytes, contentType } = await readPhoto(context);
 		const key = randomToken();
-		await context.env.PHOTOS.put(key, photo, { metadata: { contentType } });
-		const [replaced] = await database.batch<{ photo_key: string }>([
+		await context.env.PHOTOS.put(key, bytes, { metadata: { contentType } });
+		// Like edits, an admin's photo shows at once and everyone else's waits for approval.
+		const [replaced, current] = await database.batch<{ photo_key: string | null }>([
 			deletePendingPhoto(database, whiskeyId, user.id),
-			database
-				.prepare('INSERT INTO photos (whiskey_id, user_id, photo_key) VALUES (?, ?, ?)')
-				.bind(whiskeyId, user.id, key)
+			database.prepare('SELECT photo_key FROM whiskeys WHERE id = ?').bind(whiskeyId),
+			user.isAdmin
+				? database.prepare('UPDATE whiskeys SET photo_key = ? WHERE id = ?').bind(key, whiskeyId)
+				: database
+						.prepare('INSERT INTO photos (whiskey_id, user_id, photo_key) VALUES (?, ?, ?)')
+						.bind(whiskeyId, user.id, key)
 		]);
 		await deleteUnusedPhotos(
 			context.env,
-			replaced.results.map((row) => row.photo_key)
+			[...replaced.results, ...current.results].map((row) => row.photo_key)
 		);
-		return context.json({ ok: true });
+		return context.json({ status: user.isAdmin ? 'applied' : 'pending' });
 	})
 	.delete('/whiskeys/:id/photo', async (context) => {
 		const user = requireUser(context);

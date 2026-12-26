@@ -3,6 +3,7 @@ import { type ChangeEvent, type Dispatch, type SetStateAction, useId } from 'rea
 import { useAction } from '../api';
 import { NO_AUTOFILL } from '../autofill';
 import { openPhoto, openSavedPhoto, type PhotoDraft } from '../photo';
+import { useSession } from '../session';
 import { isMemberPhoto } from './Bottle';
 import { PhotoFramer } from './PhotoFramer';
 
@@ -16,6 +17,7 @@ interface PhotoFieldProps {
 
 export function PhotoField({ currentUrl, onChange, onRemovePending, pendingUrl = null, photo }: PhotoFieldProps) {
 	const id = useId();
+	const { user } = useSession();
 	const { error, isBusy, run } = useAction();
 	const adjustableUrl = pendingUrl ?? (isMemberPhoto(currentUrl) ? currentUrl : null);
 	const choose = (event: ChangeEvent<HTMLInputElement>) => {
@@ -27,10 +29,12 @@ export function PhotoField({ currentUrl, onChange, onRemovePending, pendingUrl =
 	const status = isBusy
 		? 'Opening the photo...'
 		: photo
-			? 'This will be sent with the rest of the form.'
+			? user?.isAdmin
+				? 'This replaces the photo for everyone when you save.'
+				: 'This will be sent with the rest of the form.'
 			: pendingUrl
 				? 'You sent this one. An admin will pick which photo the bottle keeps.'
-				: 'Optional. Just the bottle, upright, label facing you. An admin picks the best.';
+				: `Optional. Just the bottle, upright, label facing you.${user?.isAdmin ? '' : ' An admin picks the best.'}`;
 	return (
 		<div className='photo-field'>
 			{photo && <PhotoFramer onChange={onChange} photo={photo} />}

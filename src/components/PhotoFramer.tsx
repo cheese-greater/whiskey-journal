@@ -8,9 +8,10 @@ import {
 	useRef
 } from 'react';
 
+import { useAction } from '../api';
 import { NO_AUTOFILL } from '../autofill';
 import { fillFrame, FRAME, type Framing, MAX_ZOOM, MIN_ZOOM, moveTo, type Size, WHOLE_PHOTO, zoomTo } from '../framing';
-import { drawPhoto, type PhotoDraft } from '../photo';
+import { drawPhoto, type PhotoDraft, removeBackground } from '../photo';
 
 const ARROW_STEPS: Record<string, [number, number]> = {
 	ArrowDown: [0, 0.02],
@@ -41,6 +42,7 @@ interface PhotoFramerProps {
 
 export function PhotoFramer({ onChange, photo }: PhotoFramerProps) {
 	const id = useId();
+	const { error, isBusy, run } = useAction();
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const pointers = useRef(new Map<number, Point>());
 	useEffect(() => {
@@ -52,6 +54,13 @@ export function PhotoFramer({ onChange, photo }: PhotoFramerProps) {
 		onChange((current) => current && { ...current, framing: change(current.image, current.framing) });
 	const moveBy = (x: number, y: number) =>
 		reframe((image, framing) => moveTo(image, { ...framing, x: framing.x + x, y: framing.y + y }));
+
+	const cutOut = () =>
+		run(async () => {
+			const cutout = await removeBackground(photo);
+			// Leaves things alone if another photo was chosen in the meantime.
+			onChange((current) => (current?.image === photo.image ? cutout : current));
+		});
 
 	const startDrag = (event: PointerEvent<HTMLCanvasElement>) => {
 		if (pointers.current.size === 2) return;
@@ -123,7 +132,19 @@ export function PhotoFramer({ onChange, photo }: PhotoFramerProps) {
 					<button className='quiet' onClick={() => reframe(fillFrame)} type='button'>
 						Fill the frame
 					</button>
+					{photo.original ? (
+						<button className='quiet' onClick={() => onChange(photo.original!)} type='button'>
+							Put the background back
+						</button>
+					) : (
+						photo.fill && (
+							<button className='quiet' disabled={isBusy} onClick={cutOut} type='button'>
+								{isBusy ? 'Removing background...' : 'Remove background'}
+							</button>
+						)
+					)}
 				</div>
+				{error && <p role='alert'>{error}</p>}
 			</div>
 		</div>
 	);

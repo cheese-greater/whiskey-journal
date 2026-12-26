@@ -87,9 +87,16 @@ export function BottlePage() {
 					{pendingPhotoUrl && <p className='facts'>Your photo is waiting for an admin.</p>}
 					{withdrawError && <p role='alert'>{withdrawError}</p>}
 					{mode === 'view' && (
-						<button className='quiet' onClick={() => setMode('edit')} type='button'>
-							{isOnOwnList ? 'Edit' : user?.isAdmin ? 'Edit details' : 'Suggest an edit'}
-						</button>
+						<div className='actions'>
+							{!isOnOwnList && (
+								<Link className='button' to={`/add?bottle=${whiskey.id}`}>
+									Add to my list
+								</Link>
+							)}
+							<button className='quiet' onClick={() => setMode('edit')} type='button'>
+								{isOnOwnList ? 'Edit' : user?.isAdmin ? 'Edit details' : 'Suggest an edit'}
+							</button>
+						</div>
 					)}
 				</div>
 			</div>

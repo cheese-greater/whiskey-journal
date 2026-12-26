@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import type { Whiskey } from '../../shared/types';
 import { errorMessage, request, useAction, useLoad, useTitle } from '../api';
@@ -34,13 +34,14 @@ function DidYouMean({ name, onChoose }: { name: string; onChoose: (whiskey: Whis
 }
 
 interface AddFormProps {
+	backLabel: string;
 	initialName: string;
 	onBack: () => void;
-	onChoose: (whiskey: Whiskey) => void;
+	onChoose?: (whiskey: Whiskey) => void;
 	whiskey?: Whiskey;
 }
 
-function AddForm({ initialName, onBack, onChoose, whiskey }: AddFormProps) {
+function AddForm({ backLabel, initialName, onBack, onChoose, whiskey }: AddFormProps) {
 	const { user } = useSession();
 	const navigate = useNavigate();
 	const { error, isBusy, run } = useAction();
@@ -138,7 +139,7 @@ function AddForm({ initialName, onBack, onChoose, whiskey }: AddFormProps) {
 			)}
 			{!user?.isAdmin && <p className='hint'>{ADMIN_CHANGES_NOTE}</p>}
 			<DetailFields initialName={initialName} onNameChange={setName} whiskey={whiskey}>
-				{!whiskey && <DidYouMean name={name} onChoose={onChoose} />}
+				{!whiskey && onChoose && <DidYouMean name={name} onChoose={onChoose} />}
 			</DetailFields>
 			<PhotoField
 				currentUrl={isNewBatch ? null : (whiskey?.imageUrl ?? null)}
@@ -152,15 +153,36 @@ function AddForm({ initialName, onBack, onChoose, whiskey }: AddFormProps) {
 					{isBusy ? 'Adding...' : 'Add to my list'}
 				</button>
 				<button className='quiet' disabled={isBusy} onClick={onBack} type='button'>
-					Back to search
+					{backLabel}
 				</button>
 			</div>
 		</form>
 	);
 }
 
-export function AddPage() {
-	useTitle('Add a bottle');
+// For a bottle picked from its own page.
+function AddKnownBottle({ id }: { id: string }) {
+	const { data: whiskey, error } = useLoad<Whiskey>(`/whiskeys/${encodeURIComponent(id)}`);
+	const { key } = useLocation();
+	const navigate = useNavigate();
+	// The first page of a visit has nothing to go back to.
+	const goBack = () => (key === 'default' ? navigate(`/bottle/${id}`) : navigate(-1));
+	return (
+		<main className='narrow'>
+			<h1>Add to my list</h1>
+			{error && (
+				<>
+					<p role='alert'>{error}</p>
+					<Link to='/add'>Find a bottle</Link>
+				</>
+			)}
+			{!whiskey && !error && <p>Loading bottle...</p>}
+			{whiskey && <AddForm backLabel='Cancel' initialName='' onBack={goBack} whiskey={whiskey} />}
+		</main>
+	);
+}
+
+function FindBottle() {
 	const [search, setSearch] = useState('');
 	const [query, setQuery] = useState('');
 	const [choice, setChoice] = useState<Whiskey | 'new' | null>(null);
@@ -175,6 +197,7 @@ export function AddPage() {
 			<main className='narrow'>
 				<h1>{choice === 'new' ? 'Add a new bottle' : 'Add to my list'}</h1>
 				<AddForm
+					backLabel='Back to search'
 					initialName={search.trim()}
 					key={choice === 'new' ? 'new' : choice.id}
 					onBack={() => setChoice(null)}
@@ -225,4 +248,11 @@ export function AddPage() {
 			</p>
 		</main>
 	);
+}
+
+export function AddPage() {
+	useTitle('Add a bottle');
+	const [parameters] = useSearchParams();
+	const bottleId = parameters.get('bottle');
+	return bottleId ? <AddKnownBottle id={bottleId} key={bottleId} /> : <FindBottle />;
 }

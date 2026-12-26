@@ -4,6 +4,7 @@ A small site where invited friends rank their favorite whiskeys, with notes and 
 
 - Anyone with the link sees the home page, with each member's top 6. Full lists, with filters and sorting, need a sign-in. To hide the home page too, set `PUBLIC_VIEWING` to `"false"` in `wrangler.jsonc` and deploy.
 - Each bottle has its own page with its details, everyone's rank and note for it, and the edit form. It needs a sign-in.
+- A bottle's page has an add button when it is not on your list yet.
 - Members can star each other. Stars are saved with the account, and the home page can show only those shelves.
 - Members sign in to edit their own list. Accounts are created from single-use invite links.
 - Releases of one whiskey with a different batch, year, age, or ABV are separate bottles.

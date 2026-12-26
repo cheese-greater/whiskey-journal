@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
 	AdminOverview,
 	BottleReview,
+	BottleView,
 	EditReview,
 	IndexedWhiskey,
 	KnownNames,
@@ -196,6 +197,49 @@ describe('lists', () => {
 		expect(await admin.json<Whiskey[]>('GET', '/whiskeys?q=101')).toHaveLength(0);
 	});
 
+	it('shows everyone who lists a bottle, with the viewer first and ranks that skip gaps', async () => {
+		const [sam, alex] = [await join(admin, 'sam'), await join(admin, 'alex')];
+		const gone = await admin.json<{ id: number }>('POST', '/entries', { details: details('Gone') });
+		await admin.json('POST', '/entries', { details: details('Rare Breed') });
+		const { id, whiskeyId } = await admin.json<{ id: number; whiskeyId: number }>('POST', '/entries', {
+			details: details('101'),
+			note: 'Spice'
+		});
+		await admin.json('DELETE', `/entries/${gone.id}`);
+		await sam.json('POST', '/entries', { note: 'Smooth', whiskeyId });
+		const path = `/bottles/${whiskeyId}`;
+		const view = await admin.json<BottleView>('GET', path);
+		expect(view.listings).toEqual([
+			{ displayName: 'Admin', entryId: id, note: 'Spice', rank: 2, username: 'admin' },
+			expect.objectContaining({ note: 'Smooth', rank: 1, username: 'sam' })
+		]);
+		expect(view.ownEntryIds[1]).toBe(id);
+		const friendView = await alex.json<BottleView>('GET', path);
+		expect(friendView.listings.map((listing) => listing.username)).toEqual(['sam', 'admin']);
+		expect(friendView.ownEntryIds).toEqual([]);
+		expect((await new Client().send('GET', path)).status).toBe(401);
+		expect((await sam.send('GET', '/bottles/99999')).status).toBe(404);
+	});
+
+	it('keeps favorite members with the account', async () => {
+		const [sam, alex] = [await join(admin, 'sam'), await join(admin, 'alex')];
+		const starred = async (client: Client) =>
+			(await client.json<MemberShelf[]>('GET', '/members'))
+				.filter((member) => member.isFavorite)
+				.map((member) => member.username);
+		const path = '/members/alex/favorite';
+		await sam.json('PUT', path);
+		await sam.json('PUT', path);
+		expect(await starred(sam)).toEqual(['alex']);
+		expect((await sam.json<MemberShelf>('GET', '/members/alex')).isFavorite).toBe(true);
+		for (const other of [admin, alex, new Client()]) expect(await starred(other)).toEqual([]);
+		expect((await new Client().send('PUT', path)).status).toBe(401);
+		expect((await sam.send('PUT', '/members/sam/favorite')).status).toBe(400);
+		expect((await sam.send('PUT', '/members/nobody/favorite')).status).toBe(404);
+		await sam.json('DELETE', path);
+		expect(await starred(sam)).toEqual([]);
+	});
+
 	it("blocks changes to someone else's list", async () => {
 		const entry = await admin.json<{ id: number }>('POST', '/entries', { details: details('101') });
 		const friend = await join(admin, 'sam');
@@ -229,7 +273,7 @@ describe('lists', () => {
 		expect((await admin.json<SessionInfo>('GET', '/session')).reviewCount).toBe(2);
 		expect((await sam.send('GET', '/admin/edits')).status).toBe(403);
 		const pendingFor = async (client: Client) =>
-			(await client.json<MemberShelf>('GET', '/members/sam')).entries[0].pendingEdit;
+			(await client.json<BottleView>('GET', `/bottles/${id}`)).pendingEdit;
 		expect(await pendingFor(sam)).toEqual({ type: 'Bourbon' });
 		expect(await pendingFor(alex)).toEqual({ abv: 46, type: 'Bourbon' });
 		expect(await pendingFor(admin)).toBeNull();
@@ -378,7 +422,7 @@ describe('lists', () => {
 		const samShelf = await sam.json<MemberShelf>('GET', '/members/sam');
 		expect(samShelf.entries.map((entry) => entry.whiskey.name)).toEqual(['Rare Breed', '101']);
 		expect(samShelf.entries[0].note).toBe('Real note\nTypo note');
-		expect(samShelf.entries[0].pendingPhotoUrl).not.toBeNull();
+		expect((await sam.json<BottleView>('GET', `/bottles/${keptId}`)).pendingPhotoUrl).not.toBeNull();
 		const alexShelf = await alex.json<MemberShelf>('GET', '/members/alex');
 		expect(alexShelf.entries).toMatchObject([{ note: 'Alex note', whiskey: { id: keptId } }]);
 		expect((await admin.send('GET', `/whiskeys/${copy.id}`)).status).toBe(404);
@@ -429,8 +473,8 @@ describe('lists', () => {
 		for (const username of ['sam', 'alex']) {
 			const shelf = await sam.json<MemberShelf>('GET', `/members/${username}`);
 			expect(shelf.entries[0].whiskey.imageUrl).toBe(`/api/photos/${alexKey}`);
-			expect(shelf.entries[0].pendingPhotoUrl).toBeNull();
 		}
+		expect((await sam.json<BottleView>('GET', `/bottles/${whiskeyId}`)).pendingPhotoUrl).toBeNull();
 		expect((await sam.send('GET', `/photos/${samKey}`)).status).toBe(404);
 
 		await admin.json('PUT', `/admin/photos/${whiskeyId}`, {
@@ -462,8 +506,11 @@ describe('lists', () => {
 		expect(await countStored()).toBe(1);
 
 		// Only the sender sees it as waiting, and nothing personal on Sam's list changed.
-		expect((await viewSam(alex)).pendingPhotoUrl).not.toBeNull();
-		expect(await viewSam(sam)).toMatchObject({ note: 'Mine', pendingPhotoUrl: null, position: 1 });
+		const pendingUrl = async (client: Client) =>
+			(await client.json<BottleView>('GET', `/bottles/${whiskeyId}`)).pendingPhotoUrl;
+		expect(await pendingUrl(alex)).not.toBeNull();
+		expect(await pendingUrl(sam)).toBeNull();
+		expect(await viewSam(sam)).toMatchObject({ note: 'Mine', position: 1 });
 		expect((await alex.json<MemberShelf>('GET', '/members/alex')).entries).toEqual([]);
 		const [review] = await admin.json<PhotoReview[]>('GET', '/admin/photos');
 		expect(review.submissions.map((submission) => submission.displayName)).toEqual(['alex']);

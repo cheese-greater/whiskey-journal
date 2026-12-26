@@ -19,7 +19,7 @@
 	--head: #b98d5e;
 	--head-seam: #a77b4d;
 	--head-ink: #24170e;
-	/* The tightest shape a bottle is shown in. The photo framing tool uses it too, so what fits there fits everywhere. */
+	/* The shape of the alcoves on shelves and bottle pages. The photo framing tool marks it too. Lists use rectangles. */
 	--arch: 50% 50% 0 0 / 18% 18% 0 0;
 	--display: 'Big Shoulders Stencil', Impact, sans-serif;
 	--body: 'Alegreya Sans', 'Gill Sans', sans-serif;
@@ -140,6 +140,7 @@ button:disabled {
 
 /* The header is charred oak held by iron hoops, the same in both themes. */
 .site-header {
+	position: relative;
 	background: #1b1411;
 	border-block: 6px solid #6b6560;
 	color: #ecdfca;
@@ -157,30 +158,192 @@ button:disabled {
 }
 
 .wordmark {
-	color: inherit;
 	font-size: 2rem;
+	white-space: nowrap;
+}
+
+.wordmark a {
+	color: inherit;
 	text-decoration: none;
+}
+
+/* A little seasonal color: one small mark, a tint on the lower hoop, and bunting in the gap below it. */
+.season-mark {
+	position: relative;
+	margin-left: 0.5rem;
+	padding: 0;
+	border: 0;
+	background: none;
+}
+
+/* A bigger target for fingers. */
+.season-mark::after {
+	content: '';
+	position: absolute;
+	inset: -0.4rem;
+}
+
+.season-mark svg {
+	width: 1.5rem;
+	height: 1.5rem;
+	/* Half the height of the capitals, less half of the mark, centers it on the letters. */
+	vertical-align: calc(0.407em - 0.75rem);
+}
+
+/* An easter egg behind the seasonal mark. */
+.confetti {
+	position: fixed;
+	z-index: 10;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.confetti > * {
+	position: absolute;
+}
+
+/* The flags are cut out of stripes, so each season only needs three colors. They hang over the gap above the page
+	heading and take no space of their own. */
+.site-header[data-season]::before,
+.site-header[data-season]::after {
+	content: '';
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 0;
+	width: 100%;
+	height: 32px;
+	pointer-events: none;
+}
+
+.site-header[data-season]::before {
+	background: repeating-linear-gradient(
+		90deg,
+		var(--flag-1) 0 40px,
+		var(--flag-2) 40px 80px,
+		var(--flag-3) 80px 120px
+	);
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='32'%3E%3Cpath d='M9 1.4L31 4.5L20 21.1zM49 6.5L71 8.3L60 25.5zM89 9.3L111 9.9L100 27.7zM129 9.9L151 9.3L140 27.7zM169 8.3L191 6.5L180 25.5zM209 4.5L231 1.4L220 21.1z'/%3E%3C/svg%3E")
+		repeat-x;
+}
+
+.site-header[data-season]::after {
+	background: var(--hoop);
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='32'%3E%3Cpath d='M0 0Q120 20 240 0' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E")
+		repeat-x;
+}
+
+[data-season='christmas'] {
+	--flag-1: #5f7f52;
+	--flag-2: #a94b3a;
+	--flag-3: #faf4e6;
+	border-bottom-color: #5f7350;
+}
+
+[data-season='newyear'] {
+	--flag-1: #c09a4d;
+	--flag-2: #faf4e6;
+	--flag-3: #6f665c;
+	border-bottom-color: #9a7d42;
+}
+
+[data-season='valentine'] {
+	--flag-1: #a84c48;
+	--flag-2: #cf8079;
+	--flag-3: #faf4e6;
+	border-bottom-color: #8a4a48;
+}
+
+[data-season='stpatrick'] {
+	--flag-1: #5d8050;
+	--flag-2: #faf4e6;
+	--flag-3: #bd8a3f;
+	border-bottom-color: #587549;
+}
+
+[data-season='easter'] {
+	--flag-1: #9484ae;
+	--flag-2: #d3a63a;
+	--flag-3: #8fae93;
+	border-bottom-color: #857a99;
+}
+
+[data-season='fourthofjuly'] {
+	--flag-1: #a94a3e;
+	--flag-2: #faf4e6;
+	--flag-3: #56759a;
+	border-bottom-color: #566d88;
+}
+
+[data-season='halloween'] {
+	--flag-1: #c06c30;
+	--flag-2: #faf4e6;
+	--flag-3: #7b6388;
+	border-bottom-color: #a05f30;
+}
+
+[data-season='thanksgiving'] {
+	--flag-1: #c0913c;
+	--flag-2: #9a4e2c;
+	--flag-3: #77703f;
+	border-bottom-color: #9c7636;
 }
 
 .site-header nav {
 	margin-left: auto;
 	display: flex;
-	flex-wrap: wrap;
-	gap: 0 1.25rem;
+	gap: 0.25rem;
 }
 
 .site-header nav :is(a, button) {
-	padding: 0.5rem 0;
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 2.75rem;
+	height: 2.75rem;
+	padding: 0;
 	border: 0;
+	border-radius: 4px;
 	background: none;
 	color: inherit;
-	text-decoration: none;
 }
 
-.site-header nav :is(a, button):hover,
-.site-header nav a.active {
-	text-decoration: underline;
-	text-decoration-thickness: 2px;
+.site-header nav :is(a, button):hover {
+	background: #3a2d25;
+}
+
+.site-header nav a.active::after {
+	content: '';
+	position: absolute;
+	inset: auto 0.6rem 0.15rem;
+	height: 3px;
+	background: currentColor;
+}
+
+/* A small number on the corner of an icon. */
+.count-badge {
+	position: absolute;
+	top: 0.1rem;
+	right: 0;
+	min-width: 1.2rem;
+	padding: 0 0.3rem;
+	border-radius: 1rem;
+	background: #d08a3c;
+	color: #1b1411;
+	font-size: 0.85rem;
+	font-weight: 700;
+	line-height: 1.2rem;
+	text-align: center;
+}
+
+.icon {
+	width: 1.5rem;
+	height: 1.5rem;
+	fill: none;
+	stroke: currentColor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 2;
 }
 
 /* The knob slides over one icon and leaves the current theme's icon showing on the knob. */
@@ -267,6 +430,13 @@ main.narrow {
 	font-size: 1rem;
 }
 
+.greeting {
+	color: var(--ink);
+	font-family: var(--display);
+	font-size: 1.5rem;
+	line-height: 1.3;
+}
+
 /* Bottles */
 .alcove {
 	position: relative;
@@ -351,6 +521,64 @@ main.narrow {
 	font-size: 2.25rem;
 }
 
+.name-line {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+/* Hollow until pressed. */
+.favorite[aria-pressed='true'] .icon {
+	fill: currentColor;
+}
+
+.name-line .favorite {
+	margin-block: -0.4rem;
+}
+
+/* The sort menu, with a button that switches its direction. */
+.sort-control {
+	display: flex;
+	align-items: flex-end;
+	gap: 0.5rem;
+}
+
+.direction {
+	flex: none;
+	white-space: nowrap;
+}
+
+.direction.reversed .icon {
+	transform: scaleY(-1);
+}
+
+.list-tools .quiet {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	height: 3.1rem;
+}
+
+.list-tools .quiet .icon {
+	width: 1.25rem;
+	height: 1.25rem;
+}
+
+.list-tools .quiet[aria-pressed='true'] {
+	background: var(--action);
+	color: var(--action-ink);
+}
+
+.list-filters > .field {
+	width: clamp(8rem, 18vw, 12rem);
+}
+
+.list-tools .sort-control .field {
+	flex: none;
+	width: 8rem;
+}
+
 .rick-label a {
 	color: inherit;
 	text-decoration: none;
@@ -372,7 +600,7 @@ main.narrow {
 	column-gap: 1rem;
 }
 
-.shelf a {
+.shelf-bottle {
 	display: grid;
 	justify-items: center;
 	color: inherit;
@@ -416,8 +644,13 @@ main.narrow {
 	overflow-wrap: anywhere;
 }
 
-.shelf a:hover .shelf-name {
+a.shelf-bottle:is(:hover, :focus-visible) .shelf-name {
+	color: var(--action);
 	text-decoration: underline;
+}
+
+a.shelf-bottle:hover .alcove {
+	filter: brightness(1.08);
 }
 
 .empty-shelf {
@@ -431,24 +664,44 @@ main.narrow {
 .page-heading {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: baseline;
+	align-items: center;
 	justify-content: space-between;
-	gap: 0 1rem;
-	margin-bottom: 1.5rem;
+	gap: 0.5rem 1rem;
+	min-height: 2.75rem;
+	margin-bottom: 1rem;
 }
 
-.page-heading h1 {
+.page-heading .breadcrumbs {
 	margin: 0;
 }
 
 .list-tools {
 	display: grid;
-	grid-template-columns: minmax(0, 20rem) 12rem 12rem;
+	grid-template-columns: minmax(0, 20rem) repeat(3, auto);
+	justify-content: start;
+	align-items: end;
 	gap: 1rem;
 }
 
 .list-tools :is(input, select) {
 	height: 3.1rem;
+}
+
+/* Wide screens lay the sheet's contents out as part of the row. */
+.list-filters {
+	display: contents;
+	color: inherit;
+}
+
+.sheet-actions {
+	display: contents;
+}
+
+/* In the row, the reset button only appears when there is something to reset. */
+.filter-button,
+.sheet-actions .button,
+.sheet-actions .quiet:disabled {
+	display: none;
 }
 
 .list-status {
@@ -457,44 +710,189 @@ main.narrow {
 }
 
 .home-note {
-	margin: -0.75rem 0 2rem;
+	margin-bottom: 1.25rem;
 }
 
 .ranking {
 	display: grid;
-	gap: 1.75rem;
+	gap: 0.75rem;
 }
 
 .ranking > li {
+	position: relative;
 	display: grid;
-	grid-template-columns: 9rem minmax(0, 1fr);
-	column-gap: 1.5rem;
+	grid-template-columns: 4.5rem minmax(0, 1fr);
+	align-items: center;
+	column-gap: 0.75rem;
+	min-height: 6rem;
 	background: var(--surface);
-	border-bottom: 10px solid var(--beam);
+	border-bottom: 6px solid var(--beam);
 }
 
 .ranking > .top-pick {
-	grid-template-columns: minmax(9rem, 17rem) minmax(0, 1fr);
+	grid-template-columns: 6.75rem minmax(0, 1fr);
+	min-height: 9rem;
 }
 
 .ranking > .top-pick h2 {
-	font-size: clamp(1.5rem, 4vw, 2.25rem);
+	font-size: clamp(1.4rem, 4vw, 2rem);
 }
 
-.ranking > li > .alcove {
-	/* Keeps its shape beside long notes, and still stands on the beam. */
-	align-self: end;
+/* Small pictures keep their corners. Beside a long name, the backdrop grows and the bottle still stands on the beam. */
+.ranking .alcove {
+	align-self: stretch;
+	aspect-ratio: auto;
+	border-radius: 4px 4px 0 0;
+}
+
+/* Cards slide past each other when a bottle changes rank, with the one that was moved on top. */
+::view-transition-group(*) {
+	animation-duration: 0.32s;
+	animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+::view-transition-group(moving-card) {
+	z-index: 1;
 }
 
 .ranking-text {
-	align-self: center;
-	padding: 1.25rem 1.25rem 1.25rem 0;
+	padding: 0.6rem 1rem 0.6rem 0;
 }
 
-.ranking-title {
+.ranking h2 {
+	font-size: 1.25rem;
+}
+
+.ranking h2 a {
+	color: inherit;
+	text-decoration: none;
+}
+
+/* The whole card opens the bottle. The arrows sit above this. */
+.ranking h2 a::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+}
+
+.ranking h2 a:focus-visible {
+	outline: none;
+}
+
+.ranking h2 a:focus-visible::after {
+	outline: 3px solid var(--action);
+	outline-offset: 3px;
+}
+
+.ranking > li:hover h2 a {
+	text-decoration: underline;
+}
+
+.ranking .distillery {
+	line-height: 1.3;
+}
+
+.ranking .note {
+	max-width: none;
+	margin-top: 0.15rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* One bottle's page */
+.breadcrumbs {
+	margin-bottom: 1.25rem;
+}
+
+.breadcrumbs ol {
+	display: flex;
+	flex-wrap: wrap;
+}
+
+.breadcrumbs .icon {
+	display: block;
+	width: 1.4rem;
+	height: 1.4rem;
+}
+
+.breadcrumbs li {
 	display: flex;
 	align-items: center;
-	gap: 0.85rem;
+	overflow-wrap: anywhere;
+}
+
+.breadcrumbs li:not(:last-child)::after {
+	content: '/' / '';
+	margin-inline: 0.6rem;
+	color: var(--muted);
+}
+
+.bottle-page {
+	display: grid;
+	grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+	align-items: center;
+	gap: 1.5rem 2.5rem;
+	margin-bottom: 2.5rem;
+}
+
+.bottle-page .alcove {
+	border-bottom: 10px solid var(--beam);
+}
+
+.bottle-page h1 {
+	margin-bottom: 0.4rem;
+	overflow-wrap: anywhere;
+}
+
+.bottle-page .quiet {
+	margin-top: 1.25rem;
+}
+
+.bottle-facts {
+	margin: 1.25rem 0 0;
+}
+
+.bottle-facts > div {
+	display: grid;
+	grid-template-columns: 6rem minmax(0, 1fr);
+	padding-block: 0.2rem;
+}
+
+.bottle-facts dt {
+	color: var(--muted);
+}
+
+.bottle-facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.listings ul {
+	display: grid;
+	gap: 0.75rem;
+	margin-top: 1rem;
+}
+
+.listings li {
+	display: flex;
+	align-items: flex-start;
+	gap: 1rem;
+	padding: 0.9rem 1rem;
+	background: var(--surface);
+	border-bottom: 6px solid var(--beam);
+}
+
+.listings li > div {
+	align-self: center;
+	min-width: 0;
+}
+
+.listings h3 {
+	margin: 0;
+	font-size: 1.25rem;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
 }
 
 .distillery,
@@ -524,13 +922,11 @@ form {
 }
 
 .editor {
-	grid-column: 1 / -1;
-	padding: 1.25rem;
-	border-top: 2px solid var(--hoop);
-}
-
-.editor {
 	gap: 0.8rem;
+	margin-bottom: 2.5rem;
+	padding: 1.25rem;
+	background: var(--surface);
+	border-top: 2px solid var(--hoop);
 }
 
 .editor .actions {
@@ -580,12 +976,22 @@ form {
 	overflow: hidden;
 	background: linear-gradient(var(--alcove-shade), var(--alcove) 35%);
 	border: 2px solid var(--hoop);
-	border-radius: var(--arch);
+	border-radius: 4px;
 }
 
 .framer-window:has(:focus-visible) {
 	outline: 3px solid var(--action);
 	outline-offset: 3px;
+}
+
+/* Dims the corners the arch hides on shelves, without hiding what will be saved in them. */
+.framer-window::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: var(--arch);
+	box-shadow: 0 0 0 100vmax #0008;
+	pointer-events: none;
 }
 
 /* Marks what the rank badge covers on the home page, at its largest: on a phone. */
@@ -820,6 +1226,68 @@ form {
 	color: var(--action);
 }
 
+.icon-button {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 2.75rem;
+	height: 2.75rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--action);
+}
+
+.icon-button:hover:not(:disabled) {
+	filter: brightness(1.25);
+}
+
+.icon-button:disabled {
+	opacity: 0.25;
+}
+
+/* Hangs over the picture's left edge, clear of the bottle and out of the title's way. Taps on the rank itself fall
+	through to the link that covers the card. */
+.rank-mover {
+	position: absolute;
+	z-index: 1;
+	top: 50%;
+	left: -0.6rem;
+	display: grid;
+	justify-items: center;
+	width: 2rem;
+	transform: translateY(-50%);
+	pointer-events: none;
+}
+
+/* Wider than they look, for fingers. */
+.rank-mover .icon-button {
+	height: 1.75rem;
+	margin-inline: -0.375rem;
+	color: var(--ink);
+	pointer-events: auto;
+}
+
+/* Bold, with an outline in the opposite shade, so the arrows show up on any photo. */
+.rank-mover .icon {
+	width: 1.75rem;
+	height: 1.75rem;
+	stroke-width: 3.5;
+	filter: drop-shadow(1px 0 var(--surface)) drop-shadow(-1px 0 var(--surface)) drop-shadow(0 1px var(--surface))
+		drop-shadow(0 -1px var(--surface));
+}
+
+.rank-mover .icon-button:disabled {
+	opacity: 0.35;
+}
+
+.rank-mover .barrel-head {
+	width: 2rem;
+	height: 2rem;
+	border-width: 3px;
+	font-size: 1.1rem;
+}
+
 :is(.button, .quiet):hover:not(:disabled) {
 	filter: brightness(1.15);
 	text-decoration: underline;
@@ -843,10 +1311,6 @@ form {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.5rem;
-}
-
-.ranking-text > .actions {
-	margin-top: 0.9rem;
 }
 
 [role='alert'] {
@@ -1094,18 +1558,93 @@ form {
 
 @media (max-width: 48rem) {
 	.list-tools {
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: minmax(0, 1fr) 3.1rem;
+		justify-content: normal;
+		align-items: stretch;
+		gap: 0.6rem;
 	}
 
-	.list-tools > :first-child {
-		grid-column: 1 / -1;
+	/* The placeholder says the same thing. */
+	.list-tools > .field label {
+		position: absolute;
+		width: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	.list-tools > .field input {
+		text-overflow: ellipsis;
+	}
+
+	.filter-button {
+		position: relative;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: 2px solid var(--hoop);
+		border-radius: 4px;
+		background: var(--surface);
+	}
+
+	.filter-button .count-badge {
+		top: -0.5rem;
+		right: -0.5rem;
+	}
+
+	.list-filters {
+		display: none;
+	}
+
+	.list-filters:popover-open {
+		position: fixed;
+		inset: auto 0 0;
+		display: grid;
+		gap: 1rem;
+		width: 100%;
+		max-width: none;
+		padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
+		border: 0;
+		border-top: 6px solid var(--beam);
+		background: var(--surface);
+		color: var(--ink);
+	}
+
+	.list-filters > .field {
+		width: 100%;
+	}
+
+	.list-filters::backdrop {
+		background: #0006;
+	}
+
+	.sheet-actions {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 0.5rem;
+	}
+
+	.sheet-actions .button {
+		display: block;
+	}
+
+	/* Always there in the sheet, so the buttons do not jump around. */
+	.sheet-actions .quiet:disabled {
+		display: flex;
+	}
+
+	.list-status {
+		margin-block: 0.4rem;
+	}
+
+	.site-header-inner {
+		column-gap: 1rem;
 	}
 
 	.site-header nav {
 		order: 1;
 		width: 100%;
-		gap: 0 0.9rem;
-		font-size: 1rem;
+		justify-content: flex-end;
+		margin-right: -0.6rem;
 	}
 
 	.rick {
@@ -1113,15 +1652,32 @@ form {
 		gap: 0.75rem;
 	}
 
+	.list-tools .sort-control .field {
+		flex: 1;
+		width: auto;
+	}
+
+	.rick-label h2 {
+		font-size: 1.6rem;
+	}
+
 	.shelf {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		row-gap: 1.5rem;
 	}
 
-	.ranking > li,
 	.ranking > .top-pick {
-		grid-template-columns: 6.5rem minmax(0, 1fr);
-		column-gap: 1rem;
+		grid-template-columns: 5.25rem minmax(0, 1fr);
+		min-height: 7rem;
+	}
+
+	.bottle-page {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.bottle-page .alcove {
+		width: min(100%, 15rem);
+		margin-inline: auto;
 	}
 }
 
@@ -1159,5 +1715,12 @@ form {
 
 	.editor-details input[name='maker'] {
 		width: 15rem;
+	}
+}
+
+/* Makes room for the seasonal mark beside the theme switch on the smallest phones. */
+@media (max-width: 22rem) {
+	.wordmark {
+		font-size: 1.6rem;
 	}
 }

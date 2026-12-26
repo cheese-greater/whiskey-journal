@@ -3,10 +3,13 @@
 A small site where invited friends rank their favorite whiskeys, with notes and photos. It runs on Cloudflare's free plan.
 
 - Anyone with the link sees the home page, with each member's top 6. Full lists, with filters and sorting, need a sign-in. To hide the home page too, set `PUBLIC_VIEWING` to `"false"` in `wrangler.jsonc` and deploy.
+- Each bottle has its own page with its details, everyone's rank and note for it, and the edit form. It needs a sign-in.
+- Members can star each other. Stars are saved with the account, and the home page can show only those shelves.
 - Members sign in to edit their own list. Accounts are created from single-use invite links.
 - Releases of one whiskey with a different batch, year, age, or ABV are separate bottles.
 - Bottles members add appear right away and wait on the **Admin** page for a look. If one is a mistyped copy, an admin can merge it into the right bottle, which moves everyone's ranks and notes over.
 - Any member can edit any bottle's details. An admin approves each change on the **Admin** page before it shows for everyone.
+- The header picks up a small mark, a tint, and a string of flags for the holidays, and the footer a greeting, by the visitor's date. Preview one by adding `?season=` and a name from `src/seasons.ts` to the address.
 - Each bottle has one picture. Members can each send a photo of any bottle, on their own list or someone else's, and an admin picks the best on the **Admin** page; the rest are deleted. A photo an admin sends is used right away.
 - It can be installed as an app from the browser menu on phones and computers. It needs a connection to work.
 - Search covers a starting catalog from [DramLog](https://thedramlog.com/developers) (CC BY 4.0), with corrections, plus every bottle members have added. The catalog is loaded once, so later DramLog changes do not arrive.

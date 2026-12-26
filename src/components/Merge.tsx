@@ -55,7 +55,7 @@ function ComparedBottle({ heading, whiskey }: { heading: string; whiskey: Whiske
 
 interface MergeConfirmProps {
 	onCancel: () => void;
-	onMerged: () => void;
+	onMerged: (target: Whiskey) => void;
 	source: Whiskey;
 	target: Whiskey;
 }
@@ -65,7 +65,7 @@ export function MergeConfirm({ onCancel, onMerged, source, target }: MergeConfir
 	const merge = () =>
 		run(async () => {
 			await request('POST', `/admin/bottles/${source.id}/merge`, { intoId: target.id });
-			onMerged();
+			onMerged(target);
 		});
 	return (
 		<div className='merge'>
@@ -92,7 +92,7 @@ export function MergeConfirm({ onCancel, onMerged, source, target }: MergeConfir
 
 interface MergeToolProps {
 	onCancel: () => void;
-	onMerged: () => void;
+	onMerged: (target: Whiskey) => void;
 	source: Whiskey;
 }
 

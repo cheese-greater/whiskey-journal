@@ -11,7 +11,7 @@ export interface Framing {
 	zoom: number;
 }
 
-// The same 3:4 shape as the shelf alcoves, the tightest place a photo is shown. The --arch style rounds the top.
+// The same 3:4 shape as the shelf alcoves. The whole rectangle is saved, and the --arch style rounds the top there.
 export const FRAME: Size = { height: 1200, width: 900 };
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 6;

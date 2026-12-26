@@ -137,6 +137,7 @@ export function SignInPage() {
 		<main className='narrow'>
 			<h1>Sign in</h1>
 			{destination.startsWith('/list/') && <p>Full lists are for members. Sign in to see this one.</p>}
+			{destination.startsWith('/bottle/') && <p>Bottle pages are for members. Sign in to see this one.</p>}
 			<AccountForm onSubmit={signIn} submitLabel='Sign in'>
 				<Field autoCapitalize='none' autoComplete='username' label='Login username' name='username' required />
 				<Field autoComplete='current-password' label='Password' name='password' required type='password' />

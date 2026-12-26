@@ -6,8 +6,6 @@ import { arrangeEntries } from '../src/listView';
 const bottle = (id: number, whiskey: Partial<Whiskey>): Entry => ({
 	id,
 	note: id === 1 ? 'Campfire' : '',
-	pendingEdit: null,
-	pendingPhotoUrl: null,
 	position: id,
 	whiskey: {
 		abv: null,
@@ -28,8 +26,8 @@ const entries = [
 	bottle(3, { abv: 60, name: "Maker's Mark", region: 'Kentucky' }),
 	bottle(2, { age: 10, name: 'eagle rare' })
 ];
-const ranks = (search: string, type: string, sort: string) =>
-	arrangeEntries(entries, search, type, sort).map((item) => item.rank);
+const ranks = (search: string, type: string, sort: string, isReversed = false) =>
+	arrangeEntries(entries, search, type, sort, isReversed).map((item) => item.rank);
 
 it('sorts without changing ranks and puts missing values last', () => {
 	expect(ranks('', '', 'rank')).toEqual([1, 2, 3]);
@@ -37,6 +35,14 @@ it('sorts without changing ranks and puts missing values last', () => {
 	expect(ranks('', '', 'proof')).toEqual([2, 1, 3]);
 	expect(ranks('', '', 'age')).toEqual([1, 3, 2]);
 	expect(ranks('', '', 'added')).toEqual([2, 3, 1]);
+});
+
+it('reverses every sort but still puts missing values last', () => {
+	expect(ranks('', '', 'rank', true)).toEqual([3, 2, 1]);
+	expect(ranks('', '', 'name', true)).toEqual([2, 1, 3]);
+	expect(ranks('', '', 'proof', true)).toEqual([1, 2, 3]);
+	expect(ranks('', '', 'age', true)).toEqual([3, 1, 2]);
+	expect(ranks('', '', 'added', true)).toEqual([1, 3, 2]);
 });
 
 it('filters by type and by words anywhere in the bottle or note', () => {

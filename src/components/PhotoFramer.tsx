@@ -106,8 +106,8 @@ export function PhotoFramer({ onChange, photo }: PhotoFramerProps) {
 			<div className='framer-tools'>
 				<p className='hint' id={`${id}-hint`}>
 					Drag the photo to move it, or use the arrow keys. Zoom in to crop, or out to add space around the
-					bottle. Keep it inside the arch and above the dashed circle, where the rank badge goes, and it shows
-					in full everywhere.
+					bottle. Keep it inside the arch and above the dashed circle, where the rank badge goes. The dimmed
+					corners are saved too, and show in lists.
 				</p>
 				<label htmlFor={`${id}-zoom`}>Zoom</label>
 				{/* Doubling the zoom always takes the same distance on the slider. */}

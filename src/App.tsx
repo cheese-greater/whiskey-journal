@@ -3,11 +3,15 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 
 import type { SessionInfo, Theme } from '../shared/types';
 import { errorMessage, request, useTitle } from './api';
+import { Icon, type IconName } from './components/Icon';
+import { SeasonMark } from './components/SeasonMark';
 import { JoinPage, SettingsPage, SetupPage, SignInPage } from './pages/AccountPages';
 import { AddPage } from './pages/AddPage';
 import { AdminPage } from './pages/AdminPage';
+import { BottlePage } from './pages/BottlePage';
 import { HomePage } from './pages/HomePage';
 import { ListPage } from './pages/ListPage';
+import { currentSeason, GREETINGS } from './seasons';
 import { SessionContext, useSession } from './session';
 
 function applyTheme(theme: Theme) {
@@ -56,31 +60,54 @@ function ThemeToggle() {
 	);
 }
 
+interface NavIconProps {
+	count?: number;
+	icon: IconName;
+	label: string;
+	to: string;
+}
+
+function NavIcon({ count = 0, icon, label, to }: NavIconProps) {
+	return (
+		<NavLink aria-label={count ? `${label}, ${count} waiting for review` : label} end title={label} to={to}>
+			<Icon name={icon} />
+			{count > 0 && <span className='count-badge'>{count}</span>}
+		</NavLink>
+	);
+}
+
 function Header() {
 	const { reviewCount, refresh, user } = useSession();
 	const navigate = useNavigate();
+	const season = currentSeason();
 	const signOut = async () => {
 		await request('DELETE', '/session').catch(() => undefined);
 		await refresh();
 		navigate('/');
 	};
 	return (
-		<header className='site-header'>
+		<header className='site-header' data-season={season}>
 			<div className='site-header-inner'>
-				<Link className='wordmark' to='/'>
-					Whiskey Journal
-				</Link>
+				<div className='wordmark'>
+					<Link to='/'>Whiskey Journal</Link>
+					{season && <SeasonMark season={season} />}
+				</div>
 				<nav aria-label='Main'>
-					{user && <NavLink to={`/list/${user.username}`}>My list</NavLink>}
-					{user && <NavLink to='/add'>Add a bottle</NavLink>}
-					{user?.isAdmin && <NavLink to='/admin'>Admin{reviewCount > 0 && ` (${reviewCount})`}</NavLink>}
-					{user && <NavLink to='/settings'>Account</NavLink>}
+					<NavIcon icon='home' label='Home' to='/' />
+					{user && (
+						<>
+							<NavIcon icon='list' label='My list' to={`/list/${user.username}`} />
+							<NavIcon icon='add' label='Add a bottle' to='/add' />
+						</>
+					)}
+					{user?.isAdmin && <NavIcon count={reviewCount} icon='admin' label='Admin' to='/admin' />}
+					{user && <NavIcon icon='account' label='Account' to='/settings' />}
 					{user ? (
-						<button onClick={signOut} type='button'>
-							Sign out
+						<button aria-label='Sign out' onClick={signOut} title='Sign out' type='button'>
+							<Icon name='signOut' />
 						</button>
 					) : (
-						<NavLink to='/sign-in'>Sign in</NavLink>
+						<NavIcon icon='signIn' label='Sign in' to='/sign-in' />
 					)}
 				</nav>
 				<ThemeToggle />
@@ -130,6 +157,7 @@ export function App() {
 	useEffect(() => {
 		refresh();
 	}, [refresh]);
+	const season = currentSeason();
 	const value = useMemo(() => session && { ...session, refresh }, [session, refresh]);
 	if (!value) {
 		return (
@@ -153,6 +181,7 @@ export function App() {
 			<Routes>
 				<Route element={<ReaderGuard children={<HomePage />} />} path='/' />
 				<Route element={<Guard children={<ListPage />} />} path='/list/:username' />
+				<Route element={<Guard children={<BottlePage />} />} path='/bottle/:id' />
 				<Route element={<Guard children={<AddPage />} />} path='/add' />
 				<Route element={<Guard children={<SettingsPage />} />} path='/settings' />
 				<Route element={<Guard adminOnly children={<AdminPage />} />} path='/admin' />
@@ -162,8 +191,11 @@ export function App() {
 				<Route element={<NotFoundPage />} path='*' />
 			</Routes>
 			<footer className='site-footer'>
-				Catalog data from <a href='https://thedramlog.com/developers'>DramLog</a>, used under{' '}
-				<a href='https://creativecommons.org/licenses/by/4.0/'>CC BY 4.0</a>.
+				{season && <p className='greeting'>{GREETINGS[season]}</p>}
+				<p>
+					Catalog data from <a href='https://thedramlog.com/developers'>DramLog</a>, used under{' '}
+					<a href='https://creativecommons.org/licenses/by/4.0/'>CC BY 4.0</a>.
+				</p>
 			</footer>
 		</SessionContext>
 	);

@@ -1,8 +1,10 @@
 import { Hono } from 'hono';
 import {
+	type BottleView,
 	type Entry,
 	type KnownName,
 	type KnownNames,
+	type Listing,
 	MAX_PHOTO_BYTES,
 	type MemberShelf,
 	type Whiskey,
@@ -41,10 +43,8 @@ export interface WhiskeyRow {
 }
 
 interface EntryRow extends WhiskeyRow {
-	changes?: string | null;
 	id: number;
 	note: string;
-	pending_photo_key?: string | null;
 	position: number;
 	user_id: number;
 }
@@ -55,6 +55,9 @@ export const WHISKEY_COLUMNS = `whiskeys.id AS whiskey_id, name, distillery, reg
 	(SELECT shared.photo_key FROM photos AS shared WHERE shared.whiskey_id = whiskeys.id
 		ORDER BY shared.id LIMIT 1) AS shared_photo_key`;
 const ENTRY_COLUMNS = `entries.id, entries.user_id, entries.position, entries.note, ${WHISKEY_COLUMNS}`;
+
+const IS_FAVORITE =
+	'EXISTS (SELECT 1 FROM favorites WHERE favorites.user_id = ?1 AND member_id = users.id) AS is_favorite';
 
 export const photoUrl = (key: string | null) => key && `/api/photos/${key}`;
 
@@ -77,8 +80,6 @@ function toEntry(row: EntryRow): Entry {
 	return {
 		id: row.id,
 		note: row.note,
-		pendingEdit: row.changes ? JSON.parse(row.changes) : null,
-		pendingPhotoUrl: photoUrl(row.pending_photo_key ?? null),
 		position: row.position,
 		whiskey: toWhiskey(row)
 	};
@@ -148,9 +149,9 @@ export const listRoutes = new Hono<AppEnvironment>()
 	.get('/members', async (context) => {
 		const [members, entries] = await context.env.DB.batch([
 			context.env.DB.prepare(
-				`SELECT users.id, username, display_name, COUNT(entries.id) AS entry_count FROM users
+				`SELECT users.id, username, display_name, COUNT(entries.id) AS entry_count, ${IS_FAVORITE} FROM users
 				LEFT JOIN entries ON entries.user_id = users.id GROUP BY users.id ORDER BY users.id`
-			),
+			).bind(context.get('user')?.id ?? 0),
 			context.env.DB.prepare(
 				`SELECT ${ENTRY_COLUMNS} FROM (
 					SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY position, id) AS shelf_rank FROM entries
@@ -163,6 +164,7 @@ export const listRoutes = new Hono<AppEnvironment>()
 			display_name: string;
 			entry_count: number;
 			id: number;
+			is_favorite: number;
 			username: string;
 		}[];
 		return context.json<MemberShelf[]>(
@@ -170,6 +172,7 @@ export const listRoutes = new Hono<AppEnvironment>()
 				displayName: member.display_name,
 				entries: entryRows.filter((entry) => entry.user_id === member.id).map((entry) => toEntry(entry)),
 				entryCount: member.entry_count,
+				isFavorite: !!member.is_favorite,
 				username: member.username
 			}))
 		);
@@ -177,24 +180,84 @@ export const listRoutes = new Hono<AppEnvironment>()
 	.get('/members/:username', async (context) => {
 		// Visitors only get the top of each list, from /members above.
 		const viewer = requireUser(context);
-		const member = await context.env.DB.prepare('SELECT id, username, display_name FROM users WHERE username = ?')
-			.bind(context.req.param('username').toLowerCase())
-			.first<{ display_name: string; id: number; username: string }>();
+		const member = await context.env.DB.prepare(
+			`SELECT id, username, display_name, ${IS_FAVORITE} FROM users WHERE username = ?2`
+		)
+			.bind(viewer.id, context.req.param('username').toLowerCase())
+			.first<{ display_name: string; id: number; is_favorite: number; username: string }>();
 		if (!member) fail(404, 'Nobody here goes by that name.');
 		const { results } = await context.env.DB.prepare(
-			`SELECT ${ENTRY_COLUMNS}, edits.changes, photos.photo_key AS pending_photo_key
-			FROM entries JOIN whiskeys ON whiskeys.id = entries.whiskey_id
-			LEFT JOIN edits ON edits.whiskey_id = whiskeys.id AND edits.user_id = ?1
-			LEFT JOIN photos ON photos.whiskey_id = whiskeys.id AND photos.user_id = ?1
-			WHERE entries.user_id = ?2 ORDER BY entries.position, entries.id`
+			`SELECT ${ENTRY_COLUMNS} FROM entries JOIN whiskeys ON whiskeys.id = entries.whiskey_id
+			WHERE entries.user_id = ? ORDER BY entries.position, entries.id`
 		)
-			.bind(viewer.id, member.id)
+			.bind(member.id)
 			.all<EntryRow>();
 		return context.json<MemberShelf>({
 			displayName: member.display_name,
 			entries: results.map((row) => toEntry(row)),
 			entryCount: results.length,
+			isFavorite: !!member.is_favorite,
 			username: member.username
+		});
+	})
+	.put('/members/:username/favorite', async (context) => {
+		const user = requireUser(context);
+		const username = context.req.param('username').toLowerCase();
+		if (username === user.username) fail(400, 'You cannot add yourself to your favorites.');
+		const [members] = await context.env.DB.batch([
+			context.env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(username),
+			context.env.DB.prepare(
+				'INSERT OR IGNORE INTO favorites (user_id, member_id) SELECT ?, id FROM users WHERE username = ?'
+			).bind(user.id, username)
+		]);
+		if (!members.results.length) fail(404, 'Nobody here goes by that name.');
+		return context.json({ ok: true });
+	})
+	.delete('/members/:username/favorite', async (context) => {
+		const user = requireUser(context);
+		await context.env.DB.prepare(
+			'DELETE FROM favorites WHERE user_id = ? AND member_id = (SELECT id FROM users WHERE username = ?)'
+		)
+			.bind(user.id, context.req.param('username').toLowerCase())
+			.run();
+		return context.json({ ok: true });
+	})
+	.get('/bottles/:id', async (context) => {
+		const viewer = requireUser(context);
+		const whiskeyId = readId(context);
+		const database = context.env.DB;
+		const [bottles, listings, ownEntries] = await database.batch([
+			database
+				.prepare(
+					`SELECT ${WHISKEY_COLUMNS}, edits.changes, photos.photo_key AS pending_photo_key FROM whiskeys
+					LEFT JOIN edits ON edits.whiskey_id = whiskeys.id AND edits.user_id = ?1
+					LEFT JOIN photos ON photos.whiskey_id = whiskeys.id AND photos.user_id = ?1
+					WHERE whiskeys.id = ?2`
+				)
+				.bind(viewer.id, whiskeyId),
+			// Positions can have gaps, so a rank is how far down the list the entry sits.
+			database
+				.prepare(
+					`SELECT entries.id AS entryId, note, username, display_name AS displayName,
+						(SELECT COUNT(*) FROM entries AS above WHERE above.user_id = entries.user_id
+							AND (above.position, above.id) <= (entries.position, entries.id)) AS rank
+					FROM entries JOIN users ON users.id = entries.user_id
+					WHERE entries.whiskey_id = ?2 ORDER BY entries.user_id = ?1 DESC, rank, users.id`
+				)
+				.bind(viewer.id, whiskeyId),
+			database.prepare('SELECT id FROM entries WHERE user_id = ? ORDER BY position, id').bind(viewer.id)
+		]);
+		const [row] = bottles.results as (WhiskeyRow & {
+			changes: string | null;
+			pending_photo_key: string | null;
+		})[];
+		if (!row) fail(404, 'That bottle is no longer here.');
+		return context.json<BottleView>({
+			listings: listings.results as Listing[],
+			ownEntryIds: (ownEntries.results as { id: number }[]).map((entry) => entry.id),
+			pendingEdit: row.changes ? JSON.parse(row.changes) : null,
+			pendingPhotoUrl: photoUrl(row.pending_photo_key),
+			whiskey: toWhiskey(row)
 		});
 	})
 	.get('/whiskeys', async (context) => {

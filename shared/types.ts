@@ -46,10 +46,27 @@ export interface Whiskey {
 export interface Entry {
 	id: number;
 	note: string;
+	position: number;
+	whiskey: Whiskey;
+}
+
+// One member's place for a bottle.
+export interface Listing {
+	displayName: string;
+	entryId: number;
+	note: string;
+	rank: number;
+	username: string;
+}
+
+export interface BottleView {
+	// The viewer's own listing comes first, then the rest by rank.
+	listings: Listing[];
+	// The viewer's whole list in order, for changing the bottle's rank.
+	ownEntryIds: number[];
 	// Pending changes are only sent to the person who made them.
 	pendingEdit: Partial<WhiskeyDetails> | null;
 	pendingPhotoUrl: string | null;
-	position: number;
 	whiskey: Whiskey;
 }
 
@@ -57,6 +74,8 @@ export interface MemberShelf {
 	displayName: string;
 	entries: Entry[];
 	entryCount: number;
+	// Whether the person looking has starred this member.
+	isFavorite: boolean;
 	username: string;
 }
 

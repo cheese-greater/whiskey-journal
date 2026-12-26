@@ -1,0 +1,2 @@
+# Copy to .dev.vars for local development. In production, set it with: npx wrangler secret put SETUP_CODE
+SETUP_CODE=choose-something-long

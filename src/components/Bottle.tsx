@@ -1,0 +1,63 @@
+import { useState } from 'react';
+
+import type { Whiskey } from '../../shared/types';
+import { StockBottle } from './StockBottle';
+
+// For places that need one string, such as alt text and confirmations.
+export function fullName(whiskey: Pick<Whiskey, 'batch' | 'name'>): string {
+	return [whiskey.name, whiskey.batch].filter(Boolean).join(' ');
+}
+
+export function WhiskeyName({ whiskey }: { whiskey: Pick<Whiskey, 'batch' | 'name'> }) {
+	return (
+		<>
+			{whiskey.name}
+			{whiskey.batch && <span className='batch'> {whiskey.batch}</span>}
+		</>
+	);
+}
+
+export function describeWhiskey(whiskey: Whiskey): string {
+	return [
+		whiskey.type,
+		whiskey.region ?? whiskey.country,
+		whiskey.age && `${whiskey.age} years`,
+		whiskey.abv && `${whiskey.abv}% ABV`
+	]
+		.filter(Boolean)
+		.join(', ');
+}
+
+export function Bottle({ whiskey }: { whiskey: Whiskey }) {
+	const [failedUrl, setFailedUrl] = useState<string | null>(null);
+	const { imageUrl } = whiskey;
+	if (imageUrl && imageUrl !== failedUrl) {
+		// Catalog images are cut-out bottles that stand on the shelf; member photos fill the whole alcove.
+		const fit = imageUrl.startsWith('/api/') ? 'photo' : 'cutout';
+		return (
+			<div className='alcove'>
+				<img
+					alt={`Bottle of ${fullName(whiskey)}`}
+					className={fit}
+					loading='lazy'
+					onError={() => setFailedUrl(imageUrl)}
+					src={imageUrl}
+				/>
+			</div>
+		);
+	}
+	return (
+		<div className='alcove'>
+			<StockBottle type={whiskey.type} />
+		</div>
+	);
+}
+
+export function BarrelHead({ rank }: { rank: number }) {
+	return (
+		<span className='barrel-head'>
+			<span className='visually-hidden'>Number </span>
+			{rank}
+		</span>
+	);
+}

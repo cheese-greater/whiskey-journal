@@ -1,0 +1,29 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "whiskey-journal",
+	"main": "worker/index.ts",
+	"compatibility_date": "2026-12-17",
+	"assets": {
+		"directory": "./dist",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": ["/api/*"]
+	},
+	// Replace both ids with the ones printed by the create commands in README.md.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "whiskey-journal",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations"
+		}
+	],
+	"kv_namespaces": [{ "binding": "PHOTOS", "id": "00000000000000000000000000000000" }],
+	// Refreshes the whiskey catalog once a day.
+	"triggers": { "crons": ["17 9 * * *"] },
+	"vars": {
+		// "true": anyone with the link sees the home page, with the top of each list. "false": members only.
+		// Full lists always need a sign-in.
+		"PUBLIC_VIEWING": "true"
+	},
+	"observability": { "enabled": true }
+}

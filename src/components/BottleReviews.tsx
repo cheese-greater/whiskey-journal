@@ -70,8 +70,14 @@ function BottleReviewCard({ findSimilar, onDone, review }: BottleReviewCardProps
 						<button className='button' disabled={isBusy} onClick={accept} type='button'>
 							Looks good
 						</button>
-						<button className='quiet' disabled={isBusy} onClick={() => setIsSearching(true)} type='button'>
-							Merge into another bottle
+						<button
+							className='quiet'
+							disabled={isBusy}
+							onClick={() => setIsSearching(true)}
+							title='Merge into another bottle'
+							type='button'
+						>
+							Merge
 						</button>
 					</div>
 				</>

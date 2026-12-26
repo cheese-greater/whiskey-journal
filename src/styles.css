@@ -1096,6 +1096,11 @@ form {
 	background: var(--surface);
 }
 
+/* Browsers draw these shorter than text boxes. */
+.field select {
+	height: 3.1rem;
+}
+
 /* Name and distillery stack like any other fields, except in the wide edit panel. */
 .field-names {
 	display: contents;
@@ -1438,6 +1443,7 @@ form {
 }
 
 .chosen fieldset input {
+	flex: none;
 	width: 1.1rem;
 	height: 1.1rem;
 	margin: 0;
@@ -1537,12 +1543,15 @@ form {
 .review .matches li,
 .matches li {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 0.4rem 1rem;
+	gap: 1rem;
 	padding-block: 0.5rem;
 	border-bottom: 2px solid var(--hoop);
+}
+
+.matches .quiet {
+	flex: none;
 }
 
 .did-you-mean {
@@ -1607,6 +1616,15 @@ form {
 	gap: 0.5rem 1rem;
 	padding-block: 0.75rem;
 	border-bottom: 2px solid var(--hoop);
+}
+
+/* A single button stays at the right end and the text wraps beside it. A pair moves below when it has to. */
+.rows li:has(> .quiet) {
+	flex-wrap: nowrap;
+}
+
+.rows li > .quiet {
+	flex: none;
 }
 
 .rows .facts {

@@ -79,6 +79,16 @@ export function BottleEditor({ bottle, onDone, onMerge }: BottleEditorProps) {
 								: 'Changes show for everyone once an admin approves them.'
 						} ${ADMIN_CHANGES_NOTE}`}{' '}
 				Different batch? <Link to='/add'>Add it as its own bottle</Link>.
+				{onMerge && (
+					<>
+						{' '}
+						Duplicate?{' '}
+						<button className='link' disabled={isBusy} onClick={onMerge} type='button'>
+							Merge it into another bottle
+						</button>
+						.
+					</>
+				)}
 			</p>
 			{ownListing && <NoteField defaultValue={ownListing.note} />}
 			<PhotoField
@@ -96,17 +106,6 @@ export function BottleEditor({ bottle, onDone, onMerge }: BottleEditorProps) {
 				<button className='quiet' disabled={isBusy} onClick={onDone} type='button'>
 					Cancel
 				</button>
-				{onMerge && (
-					<button
-						className='quiet'
-						disabled={isBusy}
-						onClick={onMerge}
-						title='Merge into another bottle'
-						type='button'
-					>
-						Merge
-					</button>
-				)}
 				{ownListing && (
 					<RemoveButton disabled={isBusy} entryId={ownListing.entryId} onRemoved={onDone} whiskey={whiskey} />
 				)}

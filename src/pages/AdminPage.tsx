@@ -1,8 +1,9 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 
 import type { AdminOverview } from '../../shared/types';
 import { request, useAction, useLoad, useTitle } from '../api';
 import { BottleReviews } from '../components/BottleReviews';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EditReviews } from '../components/EditReviews';
 import { Field } from '../components/Fields';
 import { PhotoReviews } from '../components/PhotoReviews';
@@ -15,6 +16,8 @@ export function AdminPage() {
 	const { error, isBusy, run } = useAction();
 	const [link, setLink] = useState<{ label: string; url: string } | null>(null);
 	const [status, setStatus] = useState('');
+	const removeDialog = useRef<HTMLDialogElement>(null);
+	const [memberToRemove, setMemberToRemove] = useState<AdminOverview['members'][number] | null>(null);
 
 	const act = (action: () => Promise<string | void>) =>
 		run(async () => {
@@ -33,6 +36,7 @@ export function AdminPage() {
 		event.currentTarget.reset();
 		createLink(`Invite for ${label}`, '/admin/invites', { label });
 	};
+	const removeMember = () => act(async () => void (await request('DELETE', `/admin/members/${memberToRemove!.id}`)));
 	const copyLink = () =>
 		act(async () => {
 			await navigator.clipboard.writeText(link?.url ?? '').catch(() => {
@@ -140,16 +144,8 @@ export function AdminPage() {
 											className='quiet danger'
 											disabled={isBusy}
 											onClick={() => {
-												if (
-													!confirm(
-														`Remove ${member.displayName}? Their list and any photos waiting for review will be deleted.`
-													)
-												)
-													return;
-												act(
-													async () =>
-														void (await request('DELETE', `/admin/members/${member.id}`))
-												);
+												setMemberToRemove(member);
+												removeDialog.current?.showModal();
 											}}
 											type='button'
 										>
@@ -160,6 +156,14 @@ export function AdminPage() {
 							</li>
 						))}
 					</ul>
+					<ConfirmDialog
+						action='Remove'
+						dialog={removeDialog}
+						onConfirm={removeMember}
+						title={`Remove ${memberToRemove?.displayName}?`}
+					>
+						Their list and any photos waiting for review will be deleted.
+					</ConfirmDialog>
 					{overview.catalogCount === 0 && (
 						<>
 							<h2>Catalog</h2>

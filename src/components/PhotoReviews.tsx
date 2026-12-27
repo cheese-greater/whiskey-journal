@@ -1,24 +1,69 @@
+import { useRef, useState } from 'react';
+
 import type { PhotoReview } from '../../shared/types';
 import { request, useAction, useLoad } from '../api';
 import { useSession } from '../session';
+import { ConfirmDialog } from './ConfirmDialog';
+
+interface PhotoChoice {
+	review: PhotoReview;
+	// The new photo to use, or null to delete every new one.
+	submission: PhotoReview['submissions'][number] | null;
+}
+
+function describeChoice({ review, submission }: PhotoChoice) {
+	if (submission) {
+		const deleted = [
+			review.currentUrl && 'the current photo',
+			review.submissions.length > 1 && 'the other new photos'
+		].filter(Boolean);
+		return {
+			action: 'Use this photo',
+			title: `Use the photo of ${review.name} from ${submission.displayName}?`,
+			warning: `This will delete ${deleted.join(' and ')}.`
+		};
+	}
+	if (review.currentUrl) {
+		return {
+			action: 'Delete new photos',
+			title: `Keep the current photo of ${review.name}?`,
+			warning: 'The new photos will be deleted.'
+		};
+	}
+	return {
+		action: 'Delete all',
+		title: `Delete every photo of ${review.name}?`,
+		warning: 'It will have no picture until someone sends another.'
+	};
+}
 
 export function PhotoReviews() {
 	const { refresh } = useSession();
 	const { data: reviews, error: loadError, reload } = useLoad<PhotoReview[]>('/admin/photos');
 	const { error, isBusy, run } = useAction();
-	const choose = (review: PhotoReview, chosenKey: string | null) =>
+	const dialog = useRef<HTMLDialogElement>(null);
+	const [choice, setChoice] = useState<PhotoChoice | null>(null);
+	const save = ({ review, submission }: PhotoChoice) =>
 		run(async () => {
 			const reviewedKeys = review.submissions.map((submission) => submission.key);
-			await request('PUT', `/admin/photos/${review.whiskeyId}`, { chosenKey, reviewedKeys });
+			await request('PUT', `/admin/photos/${review.whiskeyId}`, {
+				chosenKey: submission?.key ?? null,
+				reviewedKeys
+			});
 			reload();
 			await refresh();
 		});
-	const discard = (review: PhotoReview) => {
-		const message = review.currentUrl
-			? `Keep the current photo of ${review.name} and delete the new ones?`
-			: `Delete every photo of ${review.name}? It will have no picture until someone sends another.`;
-		if (confirm(message)) choose(review, null);
+	const choose = (nextChoice: PhotoChoice) => {
+		const { review, submission } = nextChoice;
+		// Using a bottle's only photo deletes nothing, so there is nothing to ask.
+		if (submission && !review.currentUrl && review.submissions.length === 1) {
+			save(nextChoice);
+			return;
+		}
+		setChoice(nextChoice);
+		dialog.current?.showModal();
 	};
+	const description = choice && describeChoice(choice);
 
 	return (
 		<>
@@ -38,7 +83,7 @@ export function PhotoReviews() {
 								<button
 									className='quiet'
 									disabled={isBusy}
-									onClick={() => discard(review)}
+									onClick={() => choose({ review, submission: null })}
 									type='button'
 								>
 									Keep this one
@@ -57,7 +102,7 @@ export function PhotoReviews() {
 								<button
 									className='quiet'
 									disabled={isBusy}
-									onClick={() => choose(review, submission.key)}
+									onClick={() => choose({ review, submission })}
 									type='button'
 								>
 									Use this one
@@ -69,7 +114,7 @@ export function PhotoReviews() {
 						<button
 							className='quiet danger'
 							disabled={isBusy}
-							onClick={() => discard(review)}
+							onClick={() => choose({ review, submission: null })}
 							type='button'
 						>
 							Delete all
@@ -77,6 +122,14 @@ export function PhotoReviews() {
 					)}
 				</section>
 			))}
+			<ConfirmDialog
+				action={description?.action ?? ''}
+				dialog={dialog}
+				onConfirm={() => choice && save(choice)}
+				title={description?.title ?? ''}
+			>
+				{description?.warning}
+			</ConfirmDialog>
 		</>
 	);
 }

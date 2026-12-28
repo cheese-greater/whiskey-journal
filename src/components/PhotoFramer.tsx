@@ -10,7 +10,18 @@ import {
 
 import { useAction } from '../api';
 import { NO_AUTOFILL } from '../autofill';
-import { fillFrame, FRAME, type Framing, MAX_ZOOM, MIN_ZOOM, moveTo, type Size, WHOLE_PHOTO, zoomTo } from '../framing';
+import {
+	fillFrame,
+	fillHeight,
+	FRAME,
+	type Framing,
+	MAX_ZOOM,
+	MIN_ZOOM,
+	moveTo,
+	type Size,
+	WHOLE_PHOTO,
+	zoomTo
+} from '../framing';
 import { drawPhoto, type PhotoDraft, removeBackground } from '../photo';
 
 const ARROW_STEPS: Record<string, [number, number]> = {
@@ -128,7 +139,11 @@ export function PhotoFramer({ onChange, photo }: PhotoFramerProps) {
 					<button className='quiet' onClick={() => reframe(() => WHOLE_PHOTO)} type='button'>
 						Whole photo
 					</button>
-					<button className='quiet' onClick={() => reframe(fillFrame)} type='button'>
+					<button
+						className='quiet'
+						onClick={() => reframe(photo.fill ? fillFrame : fillHeight)}
+						type='button'
+					>
 						Fill the frame
 					</button>
 					{photo.original ? (

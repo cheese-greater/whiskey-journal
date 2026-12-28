@@ -8,6 +8,21 @@ export interface Box {
 // Fainter pixels are haze around an edge, not part of anything.
 const SOLID = 24;
 
+// The box around everything that is not see-through, or null if there was nothing.
+export function findVisibleBox(pixels: Uint8ClampedArray, width: number, height: number): Box | null {
+	let [left, right, top, bottom] = [width, -1, height, -1];
+	for (let row = 0; row < height; row++) {
+		for (let column = 0; column < width; column++) {
+			if (pixels[(row * width + column) * 4 + 3] <= SOLID) continue;
+			left = Math.min(left, column);
+			right = Math.max(right, column);
+			top = Math.min(top, row);
+			bottom = row;
+		}
+	}
+	return right < 0 ? null : { height: bottom - top + 1, left, top, width: right - left + 1 };
+}
+
 // Clears everything except the largest connected piece, such as a glass standing beside the bottle. Changes the pixels
 // in place and returns the box around what is left, or null if there was nothing.
 export function keepLargestPiece(pixels: Uint8ClampedArray, width: number, height: number): Box | null {

@@ -1,7 +1,7 @@
 import { MAX_PHOTO_BYTES } from '../shared/types';
 import { requestPhoto } from './api';
-import { keepLargestPiece } from './cutout';
-import { FRAME, type Framing, placePhoto, type Size, standBottle, WHOLE_PHOTO } from './framing';
+import { type Box, findVisibleBox, keepLargestPiece } from './cutout';
+import { fitBottle, FRAME, type Framing, keepPlace, placePhoto, type Size, WHOLE_PHOTO } from './framing';
 
 // Enough detail to crop into, while staying quick to redraw as the photo is dragged.
 const MAX_EDGE = 2400;
@@ -44,21 +44,46 @@ export function findEdgeColor(image: HTMLCanvasElement | HTMLImageElement): stri
 	return alpha < 250 ? null : `rgb(${red} ${green} ${blue})`;
 }
 
-export async function openPhoto(file: Blob): Promise<PhotoDraft> {
+function cropTo(pixels: ImageData, box: Box): HTMLCanvasElement {
+	const { canvas, drawing } = createCanvas(box);
+	drawing.putImageData(pixels, -box.left, -box.top);
+	return canvas;
+}
+
+async function readImage(file: Blob): Promise<HTMLCanvasElement> {
 	const bitmap = await createImageBitmap(file).catch(() => {
 		throw new Error('This browser cannot open that photo. Try a JPEG or PNG.');
 	});
 	const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-	const image = createCanvas({ height: bitmap.height * scale, width: bitmap.width * scale });
-	image.drawing.drawImage(bitmap, 0, 0, image.canvas.width, image.canvas.height);
+	const { canvas, drawing } = createCanvas({ height: bitmap.height * scale, width: bitmap.width * scale });
+	drawing.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 	bitmap.close();
-	return { fill: findEdgeColor(image.canvas), framing: WHOLE_PHOTO, image: image.canvas };
+	return canvas;
+}
+
+function readPixels(image: HTMLCanvasElement): ImageData {
+	return image.getContext('2d')!.getImageData(0, 0, image.width, image.height);
+}
+
+// Trims the see-through space around a cut-out, so that framing it only counts what can be seen.
+function draftPhoto(image: HTMLCanvasElement, frame: (box: Box) => Framing): PhotoDraft {
+	const fill = findEdgeColor(image);
+	const pixels = fill ? null : readPixels(image);
+	const box = pixels && findVisibleBox(pixels.data, image.width, image.height);
+	if (!pixels || !box) return { fill, framing: WHOLE_PHOTO, image };
+	return { fill, framing: frame(box), image: cropTo(pixels, box) };
+}
+
+export async function openPhoto(file: Blob): Promise<PhotoDraft> {
+	return draftPhoto(await readImage(file), () => WHOLE_PHOTO);
 }
 
 export async function openSavedPhoto(url: string): Promise<PhotoDraft> {
 	const response = await fetch(url).catch(() => null);
 	if (!response?.ok) throw new Error('That photo could not be loaded. Try again.');
-	return openPhoto(await response.blob());
+	const image = await readImage(await response.blob());
+	// Opens looking just as it was saved.
+	return draftPhoto(image, (box) => keepPlace(image, box));
 }
 
 // The preview and the saved picture are both drawn here, so what you see is what everyone gets.
@@ -90,16 +115,13 @@ export async function removeBackground(photo: PhotoDraft): Promise<PhotoDraft> {
 	const scale = Math.min(1, 1600 / Math.max(photo.image.width, photo.image.height));
 	const upload = createCanvas({ height: photo.image.height * scale, width: photo.image.width * scale });
 	upload.drawing.drawImage(photo.image, 0, 0, upload.canvas.width, upload.canvas.height);
-	const { image } = await openPhoto(
+	const image = await readImage(
 		await requestPhoto('POST', '/photos/cutout', await encodePhoto(upload.canvas, false))
 	);
-	const drawing = image.getContext('2d')!;
-	const pixels = drawing.getImageData(0, 0, image.width, image.height);
+	const pixels = readPixels(image);
 	const box = keepLargestPiece(pixels.data, image.width, image.height);
 	if (!box) throw new Error('No bottle stood out in that photo. Crop it instead, or try another.');
-	const bottle = createCanvas(box);
-	bottle.drawing.putImageData(pixels, -box.left, -box.top);
-	return { fill: null, framing: standBottle(bottle.canvas), image: bottle.canvas, original: photo };
+	return { fill: null, framing: fitBottle(box), image: cropTo(pixels, box), original: photo };
 }
 
 // Redrawing the photo also drops metadata such as GPS location.

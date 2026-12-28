@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { fillFrame, FRAME, MAX_ZOOM, MIN_ZOOM, moveTo, placePhoto, WHOLE_PHOTO, zoomTo } from '../src/framing';
+import {
+	fillFrame,
+	fillHeight,
+	fitBottle,
+	FRAME,
+	MAX_ZOOM,
+	MIN_ZOOM,
+	moveTo,
+	placePhoto,
+	WHOLE_PHOTO,
+	zoomTo
+} from '../src/framing';
 
 const wide = { height: 1000, width: 2000 };
 const tall = { height: 4000, width: 1000 };
@@ -25,6 +36,16 @@ describe('photo framing', () => {
 			expect(placed.left + placed.width).toBeGreaterThanOrEqual(FRAME.width - 0.001);
 			expect(placed.top + placed.height).toBeGreaterThanOrEqual(FRAME.height - 0.001);
 		}
+	});
+
+	it('makes a cut-out bottle nearly as tall as the frame, with an even gap at both ends', () => {
+		expectClose(placePhoto(tall, fillHeight(tall)), { height: 1128, left: 309, top: 36, width: 282 });
+		expectClose(placePhoto(wide, fillHeight(wide)), { height: 1128, left: -678, top: 36, width: 2256 });
+	});
+
+	it('shows all of a new cut-out without touching the edges', () => {
+		expectClose(placePhoto(tall, fitBottle(tall)), { height: 1128, left: 309, top: 36, width: 282 });
+		expectClose(placePhoto(wide, fitBottle(wide)), { height: 423, left: 27, top: 388.5, width: 846 });
 	});
 
 	it('keeps the centered point centered while zooming, within limits', () => {

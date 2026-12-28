@@ -1,3 +1,5 @@
+import type { Box } from './cutout';
+
 export interface Size {
 	height: number;
 	width: number;
@@ -16,6 +18,8 @@ export const FRAME: Size = { height: 1200, width: 900 };
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 6;
 export const WHOLE_PHOTO: Framing = { x: 0, y: 0, zoom: 1 };
+// How much of the frame a cut-out bottle takes up, leaving a sliver of space at both ends.
+const BOTTLE_SHARE = 0.94;
 
 function clamp(value: number, limit: number): number {
 	return Math.min(limit, Math.max(-limit, value));
@@ -46,11 +50,24 @@ export function fillFrame(photo: Size): Framing {
 	return zoomTo(photo, WHOLE_PHOTO, 1 / Math.min(height, width));
 }
 
-// Sizes a cut-out bottle to fit inside the arch, standing just above the rank badge.
-export function standBottle(bottle: Size): Framing {
-	const { height, width } = relativeSize(bottle, 1);
-	const zoom = Math.max(MIN_ZOOM, Math.min(0.82 / height, 0.72 / width));
-	return moveTo(bottle, { x: 0, y: 0.38 - (height * zoom) / 2, zoom });
+// Shows all of a cut-out bottle, as large as fits.
+export function fitBottle(bottle: Size): Framing {
+	return zoomTo(bottle, WHOLE_PHOTO, BOTTLE_SHARE);
+}
+
+// Makes a cut-out bottle nearly as tall as the frame. Space beside it is fine, since its surroundings are see-through.
+export function fillHeight(bottle: Size): Framing {
+	return zoomTo(bottle, WHOLE_PHOTO, BOTTLE_SHARE / relativeSize(bottle, 1).height);
+}
+
+// Leaves a part cropped out of a photo exactly where it was when the whole photo was showing.
+export function keepPlace(photo: Size, part: Box): Framing {
+	const whole = relativeSize(photo, 1);
+	return {
+		x: ((part.left + part.width / 2) / photo.width - 0.5) * whole.width,
+		y: ((part.top + part.height / 2) / photo.height - 0.5) * whole.height,
+		zoom: ((part.height / photo.height) * whole.height) / relativeSize(part, 1).height
+	};
 }
 
 export function placePhoto(photo: Size, { x, y, zoom }: Framing): Size & { left: number; top: number } {
